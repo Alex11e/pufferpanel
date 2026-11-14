@@ -126,6 +126,7 @@ echo "3) Felhasználó létrehozása"
 echo "4) Paymenter telepítése, frissítése vagy eltávolítása"
 echo "5) Helyi titkosított panelmentés"
 echo "6) Panel visszaállítása helyi mentésből"
+echo "7) Teljes frissítés: PufferPanel és meglévő Paymenter"
 printf 'Választás: ' >/dev/tty
 read -r INSTALL_ACTION </dev/tty
 case "$INSTALL_ACTION" in
@@ -135,6 +136,14 @@ case "$INSTALL_ACTION" in
   4) manage_paymenter; exit $? ;;
   5) manage_backup backup; exit $? ;;
   6) manage_backup restore; exit $? ;;
+  7)
+    echo "A frissítés újraindítja a panelt és a Paymentert, és adatbázis-migrációt végezhet."
+    echo "Előbb készíts mentést a panelről, a Paymenter adatbázisáról, APP_KEY-jéről és alkalmazáskötetéről."
+    if ! ask_yes_no "Elkészült a mentés, és folytatod a teljes frissítést?"; then
+      echo "A frissítés megszakítva."
+      exit 0
+    fi
+    ;;
   *) echo "Érvénytelen választás." >&2; exit 1 ;;
 esac
 
@@ -169,6 +178,33 @@ if ! $SUDO docker compose -f "$INSTALL_DIR/deploy/docker-compose.yml" up -d --bu
   $SUDO docker compose -f "$INSTALL_DIR/deploy/docker-compose.yml" logs --tail 200 pufferpanel >&2 || true
   exit 1
 fi
-create_user
 echo "PufferPanel is ready at http://$(hostname -I | awk '{print $1}'):8080"
-manage_paymenter
+if [[ "$INSTALL_ACTION" == 7 ]]; then
+  paymenter_ready=false
+  if $SUDO test -e /opt/pufferpanel-paymenter/config.env || $SUDO test -d /opt/pufferpanel-paymenter/database; then
+    if ! $SUDO bash "$INSTALL_DIR/install-paymenter.sh" --update; then
+      echo "A panel frissült, de a Paymenter frissítése sikertelen. Nézd meg a fenti hibaüzenetet." >&2
+      exit 1
+    fi
+    paymenter_ready=true
+  else
+    if ask_yes_no "A Paymenter még nincs telepítve. Telepíted most?"; then
+      if ! $SUDO bash "$INSTALL_DIR/install-paymenter.sh" --install; then
+        echo "A panel frissült, de a Paymenter telepítése sikertelen. Nézd meg a fenti hibaüzenetet." >&2
+        exit 1
+      fi
+      paymenter_ready=true
+    else
+      echo "A Paymenter telepítése kimaradt."
+    fi
+  fi
+  if [[ "$paymenter_ready" == true ]] && ask_yes_no "Beállítod most a Paymenter helyi hálózati IP-címét és a 8081-es portot?"; then
+    if ! $SUDO bash "$INSTALL_DIR/install-paymenter.sh" --network; then
+      echo "A panel frissült, de a Paymenter hálózati beállítása sikertelen." >&2
+      exit 1
+    fi
+  fi
+else
+  create_user
+  manage_paymenter
+fi

@@ -111,6 +111,15 @@ If curl reports `Could not resolve host: raw.githubusercontent.com`, fix DNS
 resolution on the server before retrying. Running a local copy of the script
 still requires network access to download the repository and dependencies.
 
+On an existing Linux installation, select **7** in the remote installer for a
+combined update. After confirming that backups have been made, it fast-forwards
+the `v3` checkout, rebuilds the panel and updates an existing Paymenter to the
+image versions specified in the checkout. It offers to install Paymenter if
+missing and to configure its local network address afterward. It does not
+update remote nodes. If the panel update succeeds but the Paymenter update or
+network configuration fails, the installer reports the failure separately.
+The existing network address is preserved unless you choose to change it.
+
 #### Paymenter
 
 On Linux, after installing or updating the panel, the installer asks whether to
