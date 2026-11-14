@@ -49,6 +49,9 @@ func DetermineIfSingleRoot(sourceFile string) (bool, error) {
 	})
 
 	if err != nil {
+		if errors.Is(err, desired) {
+			return false, nil
+		}
 		isSingleRoot = false
 	}
 

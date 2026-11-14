@@ -1,0 +1,12 @@
+{
+  "Title": "Paymenter",
+  "Intro": "Install Paymenter separately on the panel host.",
+  "InstallTitle": "Install",
+  "InstallHint": "On the panel host, run this command from the repository root. Docker Compose v2 and OpenSSL are required:",
+  "InitHint": "Once the containers are running, complete the initial configuration on the host from the repository root:",
+  "ExposureHint": "Paymenter listens only on 127.0.0.1:8081. Configure your own domain, HTTPS and a reverse proxy or Cloudflare Tunnel before exposing it. Back up /opt/pufferpanel-paymenter and the Paymenter app volume, including its APP_KEY.",
+  "IntegrationTitle": "PufferPanel integration",
+  "IntegrationPending": "The installer also installs the PufferPanel connection extension. Add a PufferPanel server extension in Paymenter and configure the panel HTTPS URL and OAuth credentials for a dedicated account with nodes.view. You can test the connection, but automatic server provisioning is not yet available.",
+  "Documentation": "Official Paymenter Docker documentation",
+  "AdminOnly": "Only administrators can view this page."
+}

@@ -40,12 +40,73 @@ Both the panel and every remote node must be updated for this protection; older
 nodes reject these operations until upgraded. Existing files can still be edited
 and saved through the file editor.
 
+Server backups are stored on their node. Creation and restoration run in the
+background; consult the server console for completion or failure. Restore
+validates the archive before removing existing files, but a later disk or
+extraction error can still leave a partially restored server. Keep an
+independent backup before restoring. Automatic retention removes older
+automatic backups only after the newest archive passes validation; panel and
+remote nodes must be updated together for this protection.
+
 #### Remote Server Setup (Debian / Ubuntu)
 For a fresh Debian or Ubuntu server, run the automated installation script:
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/Alex11e/pufferpanel/v3/install-remote.sh)
 ```
+
+#### Paymenter
+
+The admin Paymenter page provides instructions for installing the separate
+Paymenter Docker stack on the panel host. From the repository root, run
+`sudo bash install-paymenter.sh`, then complete the interactive initialization
+commands shown on that page. It listens only on `127.0.0.1:8081`; configure
+your own HTTPS reverse proxy or Cloudflare Tunnel before exposing it.
+
+Back up `/opt/pufferpanel-paymenter`, including `config.env` and `state/.env`
+(the application key), together with the Compose `app` volume. Do not remove
+or regenerate these secrets on an existing installation. This installs
+the PufferPanel connection extension as well. In Paymenter, add a server
+using the PufferPanel extension and configure the panel HTTPS URL and OAuth
+client credentials. Create the client under a dedicated PufferPanel account
+with login and `nodes.view` permissions, not an administrator account:
+account-level OAuth clients inherit their account's permissions. The connection
+test authenticates and reads nodes; automatic server provisioning, suspension
+and termination are not implemented. Do not assign this extension to products
+expecting automatic provisioning.
+
+#### Separate Docker node (Linux)
+
+The optional `deploy/docker-node-compose.yml` runs a separate daemon on the
+same Linux host, with its own data, logs and deployment credentials. It uses
+the host network and the host Docker socket. Access to that socket is
+equivalent to root access on the host; use this only on a trusted machine.
+
+1. In the panel, create a node with the same public host as LocalNode, daemon
+   port `8082`, SFTP port `5658`, and a separate allocation range such as
+   `20000-29999`. Its private host must be an address the panel container can
+   reach on the Docker host. Ensure these ports and the entire allocation
+   range do not overlap LocalNode, existing servers, or other host services:
+   allocation uniqueness is enforced per node, not across nodes.
+2. Open that node's **Deploy** instructions and copy its generated JSON
+   configuration. The panel URL in it must be reachable from the host network.
+   Keep this file private: it contains the node's credentials.
+3. From the repository root, prepare the node directories and save the
+   generated configuration as `data/docker-node/config/config.json`:
+
+   ```sh
+   export DOCKER_NODE_HOME="$(pwd)/data/docker-node"
+   mkdir -p "$DOCKER_NODE_HOME/config" "$DOCKER_NODE_HOME/data" "$DOCKER_NODE_HOME/logs"
+   chmod 700 "$DOCKER_NODE_HOME/config"
+   # Save the generated JSON as "$DOCKER_NODE_HOME/config/config.json".
+   chmod 600 "$DOCKER_NODE_HOME/config/config.json"
+   docker compose -f deploy/docker-node-compose.yml up -d
+   ```
+
+The generated configuration must use `0.0.0.0:8082` for `web.host` and
+`0.0.0.0:5658` for `daemon.sftp.host`. Restrict access to the daemon port with
+the host firewall; the panel-to-daemon connection is not automatically
+encrypted. This is a separate daemon, not automatic node registration.
 
 ---
 

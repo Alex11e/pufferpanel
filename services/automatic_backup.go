@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/pufferpanel/pufferpanel/v3"
@@ -47,6 +48,7 @@ func runAutomaticBackup(db *gorm.DB, server *models.Server) {
 	var lastBackup models.Backup
 	err := db.Where("server_id = ? AND name LIKE ?", server.Identifier, "Automatic %").Order("created_at DESC").First(&lastBackup).Error
 	if err == nil && !automaticBackupDue(lastBackup.CreatedAt, time.Now(), server.AutoBackupInterval) {
+		pruneAutomaticBackups(db, server)
 		return
 	}
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -99,12 +101,30 @@ func pruneAutomaticBackups(db *gorm.DB, server *models.Server) {
 		logging.Error.Printf("automatic backup pruning for %s failed: %s", server.Identifier, err)
 		return
 	}
+	if uint(len(backups)) <= retention {
+		return
+	}
 	ns := &Node{DB: db}
+	ctx, cancel := context.WithTimeout(context.Background(), NodeCallTimeout)
+	defer cancel()
+	check, err := ns.CallNodeWithContext(ctx, &server.Node, http.MethodGet,
+		"/daemon/server/"+server.Identifier+"/backup/verify?fileName="+url.QueryEscape(backups[0].FileName), nil, nil)
+	if err != nil || check == nil {
+		utils.CloseResponse(check)
+		logging.Error.Printf("automatic backup validation for %s failed: %v", server.Identifier, err)
+		return
+	}
+	status := check.StatusCode
+	utils.CloseResponse(check)
+	if status != http.StatusNoContent {
+		logging.Error.Printf("automatic backup validation for %s returned status %d; retaining previous backups", server.Identifier, status)
+		return
+	}
 	for index := retention; index < uint(len(backups)); index++ {
 		backup := backups[index]
-		response, err := ns.CallNode(&server.Node, http.MethodDelete, "/daemon/server/"+server.Identifier+"/backup?fileName="+backup.FileName, nil, nil)
+		response, err := ns.CallNode(&server.Node, http.MethodDelete, "/daemon/server/"+server.Identifier+"/backup?fileName="+url.QueryEscape(backup.FileName), nil, nil)
 		utils.CloseResponse(response)
-		if err != nil || response == nil || response.StatusCode >= http.StatusBadRequest {
+		if err != nil || response == nil || response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 			logging.Error.Printf("automatic backup pruning for %s failed: %v", server.Identifier, err)
 			continue
 		}

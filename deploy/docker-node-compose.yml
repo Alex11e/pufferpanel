@@ -1,0 +1,22 @@
+services:
+  docker-node:
+    image: pufferpanel-custom:latest
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      PUFFER_PANEL_ENABLE: "false"
+      PUFFER_PLATFORM: docker
+      PUFFER_DOCKER_DISALLOWHOST: "true"
+    entrypoint: ["/pufferpanel/bin/entrypoint.sh"]
+    volumes:
+      - type: bind
+        source: ${DOCKER_NODE_HOME:?Set DOCKER_NODE_HOME to the absolute node data directory}/config/config.json
+        target: /etc/pufferpanel/config.json
+        read_only: true
+      - type: bind
+        source: ${DOCKER_NODE_HOME:?Set DOCKER_NODE_HOME to the absolute node data directory}/data
+        target: /var/lib/pufferpanel
+      - type: bind
+        source: ${DOCKER_NODE_HOME:?Set DOCKER_NODE_HOME to the absolute node data directory}/logs
+        target: /var/log/pufferpanel
+      - /var/run/docker.sock:/var/run/docker.sock

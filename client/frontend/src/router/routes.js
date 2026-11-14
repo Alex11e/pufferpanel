@@ -72,6 +72,12 @@ export default (api) => [
     }
   },
   {
+    path: '/paymenter',
+    component: () => import('@/views/Paymenter.vue'),
+    name: 'Paymenter',
+    meta: { tkey: 'paymenter.Title', permission: 'admin', icon: 'settings' }
+  },
+  {
     path: '/hosting/web',
     component: () => import('@/views/VpsList.vue'),
     name: 'WebHostingList',

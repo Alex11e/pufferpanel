@@ -106,6 +106,7 @@ func RegisterServerRoutes(e *gin.RouterGroup) {
 
 		l.POST("/:serverId/backup/create", middleware.ResolveServerNode, createBackup)
 		l.DELETE("/:serverId/backup", middleware.ResolveServerNode, deleteBackup)
+		l.GET("/:serverId/backup/verify", middleware.ResolveServerNode, verifyBackup)
 		l.POST("/:serverId/backup/restore", middleware.ResolveServerNode, restoreBackup)
 		l.GET("/:serverId/backup/download", middleware.ResolveServerNode, downloadBackup)
 
@@ -961,6 +962,18 @@ func deleteBackup(c *gin.Context) {
 
 	err := server.DeleteBackup(fileName)
 	if response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func verifyBackup(c *gin.Context) {
+	server := getServerFromGin(c)
+	if server.IsBackingUp() {
+		c.AbortWithStatus(http.StatusConflict)
+		return
+	}
+	if err := server.ValidateBackup(c.Query("fileName")); response.HandleError(c, err, http.StatusBadRequest) {
 		return
 	}
 	c.Status(http.StatusNoContent)

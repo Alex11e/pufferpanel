@@ -1,0 +1,12 @@
+{
+  "Title": "Paymenter",
+  "Intro": "A Paymenter külön szolgáltatásként telepíthető a panel gépére.",
+  "InstallTitle": "Telepítés",
+  "InstallHint": "A panel gépén, a projekt gyökérkönyvtárából futtasd az alábbi parancsot. Docker Compose v2 és OpenSSL szükséges:",
+  "InitHint": "A konténerek elindulása után a gépen, a projekt gyökérkönyvtárából végezd el az első beállításokat:",
+  "ExposureHint": "A Paymenter csak a 127.0.0.1:8081 címen figyel. Nyilvános használat előtt állíts be saját domaint, HTTPS-t és reverse proxyt vagy Cloudflare Tunnel-t. Mentsd a /opt/pufferpanel-paymenter könyvtárat és a Paymenter app Docker-kötetet az APP_KEY-jel együtt.",
+  "IntegrationTitle": "PufferPanel összekötés",
+  "IntegrationPending": "A telepítő a PufferPanel kapcsolatbővítményt is telepíti. A Paymenter adminfelületén adj hozzá egy PufferPanel szerverbővítményt, és állítsd be a panel HTTPS-címét és egy dedikált, nodes.view jogosultságú fiók OAuth kliensazonosítóját és titkát. A kapcsolat tesztelhető, de az automatikus szerverlétrehozás még nem érhető el.",
+  "Documentation": "Hivatalos Paymenter Docker-dokumentáció",
+  "AdminOnly": "Ezt az oldalt csak adminisztrátorok láthatják."
+}

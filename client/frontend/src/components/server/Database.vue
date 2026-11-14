@@ -65,7 +65,7 @@ async function load() {
     nodeContext.value = databaseState.node
     if (linked.value) {
       const definition = await props.server.getDefinition()
-      const variables = definition.execution?.environmentVars || {}
+      const variables = definition.run?.environmentVars || {}
       const mapping = linked.value.variableMapping || {}
       connection.value = {
         ...linked.value,

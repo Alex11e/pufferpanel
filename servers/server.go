@@ -1,6 +1,8 @@
 package servers
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"container/list"
 	"encoding/json"
 	"errors"
@@ -714,6 +716,14 @@ func (p *Server) StartRestore(fileName string) error {
 		return err
 	}
 
+	info, err := p.backupServer.Stat(fileName)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("backup is not a regular file")
+	}
+
 	p.restoring = true
 	c := make(chan bool)
 	go func(d chan bool) {
@@ -728,19 +738,23 @@ func (p *Server) StartRestore(fileName string) error {
 
 	p.RunningEnvironment.DisplayToConsole(true, "Restoring server")
 
-	_, err := p.backupServer.Stat(fileName)
-	if err != nil && !os.IsNotExist(err) {
-		c <- false
-		return err
-	}
-
 	go func(source string, d chan bool) {
+		success := false
 		defer func() {
-			d <- true
+			d <- success
 		}()
 
-		//TODO: FIX THIS TO USE CORRECT PATH
-		//WE NEED TO WRITE TO BACKUP FS
+		if err := p.ValidateBackup(source); err != nil {
+			p.Log(logging.Error, "Error validating backup: %s", err)
+			p.RunningEnvironment.DisplayToConsole(true, "Failed to validate backup: %s", err)
+			return
+		}
+		archivePath := filepath.Join(p.backupServer.Prefix(), filepath.Clean("/"+source))
+		if _, err := files.DetermineIfSingleRoot(archivePath); err != nil {
+			p.Log(logging.Error, "Error reading backup archive: %s", err)
+			p.RunningEnvironment.DisplayToConsole(true, "Failed to read backup archive: %s", err)
+			return
+		}
 
 		//Check if any files exist, as remove all errors if its empty
 		existingFiles, err := p.GetFileServer().Glob("*")
@@ -772,15 +786,52 @@ func (p *Server) StartRestore(fileName string) error {
 		if err != nil {
 			p.Log(logging.Error, "Error restoring files: %s", err)
 			p.RunningEnvironment.DisplayToConsole(true, "Failed to restore files: %s", err)
+			return
 		}
+		success = true
 	}(fileName, c)
 
 	return nil
 }
 
+func (p *Server) ValidateBackup(fileName string) error {
+	file, err := p.backupServer.Open(fileName)
+	if err != nil {
+		return err
+	}
+	defer utils.Close(file)
+
+	reader, err := gzip.NewReader(file)
+	if err != nil {
+		return err
+	}
+	defer utils.Close(reader)
+
+	archive := tar.NewReader(reader)
+	entries := 0
+	for {
+		_, err = archive.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		entries++
+		if _, err = io.Copy(io.Discard, archive); err != nil {
+			return err
+		}
+	}
+	if entries == 0 {
+		return errors.New("backup archive contains no entries")
+	}
+	_, err = io.Copy(io.Discard, reader)
+	return err
+}
+
 func (p *Server) GetBackup(fileName string) (*FileData, error) {
 	info, err := p.backupServer.Stat(fileName)
-	if err != nil && !os.IsNotExist(err) {
+	if err != nil {
 		return nil, err
 	}
 	return &FileData{ContentLength: info.Size(), Name: info.Name()}, nil
@@ -794,6 +845,7 @@ func (p *Server) GetBackupFile(fileName string) (*FileData, error) {
 
 	info, err := file.Stat()
 	if err != nil {
+		utils.Close(file)
 		return nil, err
 	}
 
@@ -858,7 +910,10 @@ func (p *Server) IsIdle() error {
 		return pufferpanel.ErrBackupInProgress
 	}
 
-	r, _ := p.GetEnvironment().IsRunning()
+	r, err := p.GetEnvironment().IsRunning()
+	if err != nil {
+		return err
+	}
 	if r {
 		return pufferpanel.ErrServerRunning
 	}

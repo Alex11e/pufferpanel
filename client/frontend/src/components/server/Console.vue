@@ -22,6 +22,7 @@ let lastMessageTime = 0
 let snapshotLoaded = false
 let loading = false
 let mounted = false
+let pendingMessages = []
 
 const props = defineProps({
   server: { type: Object, required: true }
@@ -33,7 +34,7 @@ onMounted(() => {
   mounted = true
   worker.addEventListener("message", onWorkerMessage)
   if (props.server.hasScope('server.console')) {
-    unbindEvent = props.server.on('console', onMessage)
+    unbindEvent = props.server.on('console', onSocketMessage)
     task = props.server.startTask(() => {
       if (!snapshotLoaded || props.server.needsPolling()) loadConsole()
     }, 5000)
@@ -65,11 +66,25 @@ async function loadConsole() {
     snapshotLoaded = true
     loadError.value = ''
     onMessage(result)
+    for (const message of pendingMessages) onMessage(message)
+    pendingMessages = []
   } catch {
-    if (mounted) loadError.value = t('servers.ConsoleLoadFailed')
+    if (mounted) {
+      loadError.value = t('servers.ConsoleLoadFailed')
+      for (const message of pendingMessages) onMessage(message)
+      pendingMessages = []
+    }
   } finally {
     loading = false
   }
+}
+
+function onSocketMessage(message) {
+  if (!snapshotLoaded && loading) {
+    pendingMessages.push(message)
+    return
+  }
+  onMessage(message)
 }
 
 function onMessage(e) {

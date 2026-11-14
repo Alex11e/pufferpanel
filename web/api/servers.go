@@ -1552,7 +1552,11 @@ func deleteBackup(c *gin.Context) {
 		return
 	}
 
-	if callResponse.StatusCode == http.StatusBadRequest { //If its a local node, the err will not be set, have to check the status code
+	if callResponse == nil {
+		response.HandleError(c, errors.New("node returned no response while deleting backup"), http.StatusBadGateway)
+		return
+	}
+	if callResponse.StatusCode < http.StatusOK || callResponse.StatusCode >= http.StatusMultipleChoices {
 		newHeaders := cleanHttpReturnErrors(callResponse.Header)
 
 		c.DataFromReader(callResponse.StatusCode, callResponse.ContentLength, callResponse.Header.Get("Content-Type"), callResponse.Body, newHeaders)
@@ -1604,7 +1608,11 @@ func restoreBackup(c *gin.Context) {
 		return
 	}
 
-	if callResponse.StatusCode == http.StatusBadRequest { //If its a local node, the err will not be set, have to check the status code
+	if callResponse == nil {
+		response.HandleError(c, errors.New("node returned no response while restoring backup"), http.StatusBadGateway)
+		return
+	}
+	if callResponse.StatusCode < http.StatusOK || callResponse.StatusCode >= http.StatusMultipleChoices {
 		newHeaders := cleanHttpReturnErrors(callResponse.Header)
 
 		c.DataFromReader(callResponse.StatusCode, callResponse.ContentLength, callResponse.Header.Get("Content-Type"), callResponse.Body, newHeaders)
@@ -1648,6 +1656,10 @@ func downloadBackup(c *gin.Context) {
 	callResponse, err := ns.CallNode(node, "GET", resolvedPath, nil, nil)
 	defer utils.CloseResponse(callResponse)
 	if response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	}
+	if callResponse == nil {
+		response.HandleError(c, errors.New("node returned no response while downloading backup"), http.StatusBadGateway)
 		return
 	}
 
