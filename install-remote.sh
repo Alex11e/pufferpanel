@@ -64,6 +64,14 @@ create_user() {
   echo "Felhasználó létrehozva: $username"
 }
 
+manage_paymenter() {
+  if [[ ! -f "$INSTALL_DIR/install-paymenter.sh" ]]; then
+    echo "A Paymenter telepítője nem található. Előbb telepítsd vagy frissítsd a panelt a 2-es menüponttal." >&2
+    return 1
+  fi
+  $SUDO bash "$INSTALL_DIR/install-paymenter.sh" --menu
+}
+
 uninstall_panel() {
   echo "PufferPanel teljes eltávolítás — minden elemhez külön megerősítés kell."
   if command -v docker >/dev/null 2>&1 && ask_yes_no "Leállítod és eltávolítod a PufferPanel konténert?"; then
@@ -100,12 +108,14 @@ fi
 echo "1) PufferPanel eltávolítása"
 echo "2) PufferPanel telepítése vagy frissítése"
 echo "3) Felhasználó létrehozása"
+echo "4) Paymenter telepítése, frissítése vagy eltávolítása"
 printf 'Választás: ' >/dev/tty
 read -r INSTALL_ACTION </dev/tty
 case "$INSTALL_ACTION" in
   1) uninstall_panel; exit 0 ;;
   2) ;;
   3) create_user; exit $? ;;
+  4) manage_paymenter; exit $? ;;
   *) echo "Érvénytelen választás." >&2; exit 1 ;;
 esac
 
@@ -142,3 +152,4 @@ if ! $SUDO docker compose -f "$INSTALL_DIR/deploy/docker-compose.yml" up -d --bu
 fi
 create_user
 echo "PufferPanel is ready at http://$(hostname -I | awk '{print $1}'):8080"
+manage_paymenter

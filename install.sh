@@ -17,6 +17,25 @@ remove_if_confirmed() {
   if [ -e "$target" ] && ask_yes_no "Törlöd ezt: $label ($target)?"; then rm -rf -- "$target"; else echo "Megőrizve: $label"; fi
 }
 
+manage_paymenter() {
+  if [ "$(uname -s)" != Linux ]; then
+    echo "A Paymenter telepítője jelenleg csak Linuxon támogatott."
+    return 0
+  fi
+  if [ ! -f "$ROOT/install-paymenter.sh" ]; then
+    echo "A Paymenter telepítője nem található: $ROOT/install-paymenter.sh" >&2
+    return 1
+  fi
+  if [ "$(id -u)" -eq 0 ]; then
+    bash "$ROOT/install-paymenter.sh" --menu
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo bash "$ROOT/install-paymenter.sh" --menu
+  else
+    echo "A Paymenter kezeléséhez root vagy sudo szükséges." >&2
+    return 1
+  fi
+}
+
 create_user() {
   if ! docker inspect -f '{{.State.Running}}' pufferpanel 2>/dev/null | grep -qx true; then echo "A PufferPanel konténer nem fut. Előbb válaszd a 2-es telepítés/frissítés opciót." >&2; return 1; fi
   ask_yes_no "Létrehozol most egy PufferPanel felhasználót?" || return 0
@@ -48,9 +67,10 @@ uninstall_panel() {
 echo "1) PufferPanel eltávolítása"
 echo "2) PufferPanel telepítése vagy frissítése"
 echo "3) Felhasználó létrehozása"
+echo "4) Paymenter telepítése, frissítése vagy eltávolítása (Linux)"
 printf 'Választás: ' >&2
 read -r INSTALL_ACTION </dev/tty
-case "$INSTALL_ACTION" in 1) uninstall_panel; exit 0 ;; 2) ;; 3) create_user; exit $? ;; *) echo "Érvénytelen választás." >&2; exit 1 ;; esac
+case "$INSTALL_ACTION" in 1) uninstall_panel; exit 0 ;; 2) ;; 3) create_user; exit $? ;; 4) manage_paymenter; exit $? ;; *) echo "Érvénytelen választás." >&2; exit 1 ;; esac
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "Docker is required. Install Docker Engine and the Docker Compose plugin first." >&2
@@ -82,3 +102,6 @@ if ! docker compose -f "$COMPOSE" up -d --build --wait --wait-timeout 120; then
 fi
 create_user
 echo "PufferPanel is available at http://localhost:8080"
+if [ "$(uname -s)" = Linux ]; then
+  manage_paymenter
+fi

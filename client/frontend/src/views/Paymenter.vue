@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 const api = inject('api')
 const { t } = useI18n()
-const setup = 'sudo bash install-paymenter.sh'
+const setup = 'sudo bash install-paymenter.sh --menu'
 const compose = 'sudo docker compose --project-name pufferpanel-paymenter --env-file /opt/pufferpanel-paymenter/config.env -f deploy/paymenter-compose.yml'
 </script>
 

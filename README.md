@@ -74,11 +74,28 @@ still requires network access to download the repository and dependencies.
 
 #### Paymenter
 
-The admin Paymenter page provides instructions for installing the separate
-Paymenter Docker stack on the panel host. From the repository root, run
-`sudo bash install-paymenter.sh`, then complete the interactive initialization
-commands shown on that page. It listens only on `127.0.0.1:8081`; configure
+On Linux, after installing or updating the panel, the installer asks whether to
+install Paymenter. For an existing installation it offers update or removal.
+Choose option **4** in either Linux installer to manage Paymenter separately,
+or run `sudo bash install-paymenter.sh --menu` from the repository root.
+The Paymenter installer is not supported on Windows or macOS.
+
+After the first installation, complete the interactive initialization commands
+shown on the panel's admin Paymenter page. Paymenter is a separate service,
+not part of the panel process. It listens only on `127.0.0.1:8081`; configure
 your own HTTPS reverse proxy or Cloudflare Tunnel before exposing it.
+
+Update pulls the image versions specified in `deploy/paymenter-compose.yml`;
+it does not automatically select the latest Paymenter release. It creates a new
+application volume so the new image can take effect and retains the old volume.
+Back up the database, APP_KEY, configuration and application volume first; check
+theme and extension compatibility and the container logs after updating.
+Custom files stored only inside the old application volume are not copied.
+The last previous volume name is recorded in `config.env`; retaining it does
+not roll back database migrations, so restoring a failed upgrade may also
+require restoring the database backup.
+Removal stops and removes the Paymenter containers, while preserving all data
+and volumes. Reinstallation reuses the saved configuration and active volume.
 
 Back up `/opt/pufferpanel-paymenter`, including `config.env` and `state/.env`
 (the application key), together with the Compose `app` volume. Do not remove

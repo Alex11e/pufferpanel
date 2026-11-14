@@ -44,3 +44,4 @@ services:
 
 volumes:
   app:
+    name: ${PAYMENTER_APP_VOLUME:-pufferpanel-paymenter_app}
