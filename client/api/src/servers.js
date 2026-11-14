@@ -371,6 +371,7 @@ class Server {
   _connectionAttemptsFailed = 0
   _connectionAttemptsMax = 5
   _connectionFailReset = null
+  _reconnectTimer = null
   _socket = null
   _api = null
   _tasks = []
@@ -432,14 +433,18 @@ class Server {
   }
 
   _openSocket() {
+    if (this._expectClose) return
     let host = this._api._host
     if (!host && typeof window !== 'undefined') {
-      host = window.location.host
+      host = window.location.origin
     }
     if (!host) throw new Error('cannot determine host to connect to')
-    const protocol = host.indexOf('https://') === 0 ? 'wss' : 'ws'
+    const secure = host.indexOf('https://') === 0 ||
+      (!host.startsWith('http://') && typeof window !== 'undefined' && window.location.protocol === 'https:')
+    const protocol = secure ? 'wss' : 'ws'
     if (host.indexOf('http://') === 0) host = host.substr(7)
     if (host.indexOf('https://') === 0) host = host.substr(8)
+    host = host.replace(/\/$/, '')
 
     this._socket = new WebSocket(`${protocol}://${host}/api/servers/${this.id}/socket`)
     this.readyState = this._socket.readyState
@@ -479,7 +484,7 @@ class Server {
       }
       this._connectionAttemptsFailed += 1
       this._connectionFailReset = setTimeout(() => { this._connectionAttemptsFailed = 0 }, 30000)
-      setTimeout(() => this._openSocket(), 5000)
+      this._reconnectTimer = setTimeout(() => this._openSocket(), 5000)
     }
   }
 
@@ -493,6 +498,9 @@ class Server {
 
   _cleanup() {
     this._tasks.forEach(task => clearInterval(task))
+    this._tasks = []
+    clearTimeout(this._connectionFailReset)
+    clearTimeout(this._reconnectTimer)
   }
 
   startTask(f, interval) {
@@ -503,9 +511,8 @@ class Server {
   }
 
   stopTask(ref) {
-    for (const task of this._tasks) {
-      if (task === ref) clearInterval(ref)
-    }
+    clearInterval(ref)
+    this._tasks = this._tasks.filter(task => task !== ref)
   }
 
   needsPolling() {

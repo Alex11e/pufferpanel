@@ -40,6 +40,10 @@ Both the panel and every remote node must be updated for this protection; older
 nodes reject these operations until upgraded. Existing files can still be edited
 and saved through the file editor.
 
+TTY commands use the same argument parsing as Docker commands. Use double quotes
+around arguments containing spaces; shell operators are not interpreted unless
+an explicit shell is invoked, for example `sh -c "command1 && command2"`.
+
 Server backups are stored on their node. Creation and restoration run in the
 background; consult the server console for completion or failure. Restore
 validates the archive before removing existing files, but a later disk or
@@ -49,11 +53,24 @@ automatic backups only after the newest archive passes validation; panel and
 remote nodes must be updated together for this protection.
 
 #### Remote Server Setup (Debian / Ubuntu)
-For a fresh Debian or Ubuntu server, run the automated installation script:
+For a fresh Debian or Ubuntu server, download and run the automated installation
+script. This requires `bash`, `curl`, and working DNS and HTTPS access:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Alex11e/pufferpanel/v3/install-remote.sh)
+(
+  installer="$(mktemp)" || exit 1
+  trap 'rm -f -- "$installer"' EXIT
+  if ! curl -fsSL https://raw.githubusercontent.com/Alex11e/pufferpanel/v3/install-remote.sh -o "$installer"; then
+    echo "Installer download failed; check DNS and HTTPS connectivity." >&2
+    exit 1
+  fi
+  bash "$installer"
+)
 ```
+
+If curl reports `Could not resolve host: raw.githubusercontent.com`, fix DNS
+resolution on the server before retrying. Running a local copy of the script
+still requires network access to download the repository and dependencies.
 
 #### Paymenter
 

@@ -25,6 +25,8 @@ import (
 
 type tty struct {
 	mainProcess  *exec.Cmd
+	processLock  sync.RWMutex
+	tempDir      string
 	statLocker   sync.Mutex
 	lastStats    *pufferpanel.ServerStats
 	lastStatTime time.Time
@@ -41,7 +43,11 @@ func CreateTTYEnvironment() pufferpanel.EnvironmentImpl {
 
 func (t *tty) ExecuteAsyncImpl(environment *pufferpanel.Environment, steps pufferpanel.ExecutionData) (err error) {
 	server := environment.Server
-	pr, err := t.createCmd(server.GetFileServer().Prefix(), steps.WorkingDirectory)
+	command, err := ttyCommand(steps.Command)
+	if err != nil {
+		return err
+	}
+	pr, err := t.createCmd(server.GetFileServer().Prefix(), steps.WorkingDirectory, command)
 	if err != nil {
 		return err
 	}
@@ -60,18 +66,31 @@ func (t *tty) ExecuteAsyncImpl(environment *pufferpanel.Environment, steps puffe
 	}
 	envVars["HOME"] = server.GetFileServer().Prefix()
 	envVars["TERM"] = "xterm-256color"
-	envVars["PUFFERPANEL_SERVER_COMMAND"] = steps.Command
 	for k, v := range steps.Environment {
 		envVars[k] = v
 	}
+	envVars["PUFFERPANEL_SERVER_COMMAND"] = command
 
 	for k, v := range envVars {
 		pr.Env = append(pr.Env, fmt.Sprintf("%s=%s", k, v))
 	}
 
-	t.mainProcess = pr
 	environment.DisplayToConsole(true, "Starting process: %s", steps.Command)
-	environment.Log(logging.Info, "Starting process in directory [%s]: %s", t.mainProcess.Dir, strings.Replace(strings.Join(t.mainProcess.Args, " "), "${PUFFERPANEL_SERVER_COMMAND}", steps.Command, 1))
+	environment.Log(logging.Info, "Starting process in directory [%s]: %s", pr.Dir, strings.Replace(strings.Join(pr.Args, " "), "${PUFFERPANEL_SERVER_COMMAND}", steps.Command, 1))
+
+	processTty, err := pty.Start(pr)
+	if err != nil {
+		t.cleanupTempDir()
+		return err
+	}
+	t.statLocker.Lock()
+	t.disableSpecialStats = steps.DisableStats
+	t.lastStats = nil
+	t.lastStatTime = time.Time{}
+	t.processLock.Lock()
+	t.mainProcess = pr
+	t.processLock.Unlock()
+	t.statLocker.Unlock()
 
 	_ = environment.StatusTracker.WriteMessage(pufferpanel.Transmission{
 		Message: pufferpanel.ServerRunning{
@@ -81,14 +100,6 @@ func (t *tty) ExecuteAsyncImpl(environment *pufferpanel.Environment, steps puffe
 		Type: pufferpanel.MessageTypeStatus,
 	})
 
-	t.disableSpecialStats = steps.DisableStats
-	//t.disableStdin = steps.DisableStdin
-
-	processTty, err := pty.Start(pr)
-	if err != nil {
-		return
-	}
-
 	//if !t.disableStdin {
 	//	environment.CreateConsoleStdinProxy(steps.StdInConfig, processTty)
 	//}
@@ -96,23 +107,28 @@ func (t *tty) ExecuteAsyncImpl(environment *pufferpanel.Environment, steps puffe
 
 	environment.Console.Start()
 
+	outputDone := make(chan struct{})
 	go func(proxy io.Writer) {
-		_, _ = io.Copy(proxy, processTty)
+		defer close(outputDone)
+		if _, copyErr := io.Copy(proxy, processTty); copyErr != nil && !errors.Is(copyErr, syscall.EIO) && !errors.Is(copyErr, os.ErrClosed) {
+			environment.Log(logging.Error, "Error reading process output: %s", copyErr)
+		}
 	}(environment.Wrapper)
 
-	go t.handleClose(environment, steps.Callback)
+	go t.handleClose(environment, pr, processTty, outputDone, steps.Callback)
 	return
 }
 
-func (t *tty) KillImpl(environment *pufferpanel.Environment) (err error) {
-	running, err := environment.IsRunning()
-	if err != nil {
-		return
+func (t *tty) KillImpl(*pufferpanel.Environment) error {
+	pr := t.getMainProcess()
+	if pr == nil || pr.Process == nil {
+		return nil
 	}
-	if !running {
-		return
+	err := pr.Process.Kill()
+	if errors.Is(err, os.ErrProcessDone) || errors.Is(err, syscall.ESRCH) {
+		return nil
 	}
-	return t.mainProcess.Process.Kill()
+	return err
 }
 
 func (t *tty) GetStatsImpl(environment *pufferpanel.Environment) (*pufferpanel.ServerStats, error) {
@@ -141,13 +157,23 @@ func (t *tty) GetStatsImpl(environment *pufferpanel.Environment) (*pufferpanel.S
 		return t.lastStats, nil
 	}
 
-	pr, err := process.NewProcess(int32(t.mainProcess.Process.Pid))
+	command := t.getMainProcess()
+	if command == nil {
+		return nil, errors.New("process exited while collecting statistics")
+	}
+	pr, err := process.NewProcess(int32(command.Process.Pid))
 	if err != nil {
 		return nil, err
 	}
 
-	memMap, _ := pr.MemoryInfo()
-	cpu, _ := pr.Percent(time.Second * 1)
+	memMap, err := pr.MemoryInfo()
+	if err != nil {
+		return nil, err
+	}
+	cpu, err := pr.Percent(time.Second * 1)
+	if err != nil {
+		return nil, err
+	}
 
 	stats := &pufferpanel.ServerStats{
 		Cpu:    cpu,
@@ -156,8 +182,18 @@ func (t *tty) GetStatsImpl(environment *pufferpanel.Environment) (*pufferpanel.S
 
 	if !t.disableSpecialStats && environment.Server.Get().Stats.Type == "jcmd" {
 		var socket *net.UnixConn
-		if socket, err = t.initiateJCMD(); err == nil && socket != nil {
+		socket, err = t.initiateJCMD(command.Process)
+		if err != nil {
+			environment.Log(logging.Error, "Could not connect to Java attach API: %s", err)
+		} else if socket != nil {
+			defer utils.Close(socket)
+			if err = socket.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+				logging.Error.Printf("unable to set Java attach timeout: %v", err)
+			}
 			for _, s := range jcmdCommand {
+				if err != nil {
+					break
+				}
 				_, err = socket.Write([]byte(s))
 				if err != nil {
 					logging.Error.Printf("unable to send command to Java process: %v", err)
@@ -172,7 +208,9 @@ func (t *tty) GetStatsImpl(environment *pufferpanel.Environment) (*pufferpanel.S
 					logging.Error.Printf("Could not get result of JCMD: %s", err.Error())
 				}
 
-				stats.Jvm = utils.ParseJCMDResponse(jcmdData)
+				if err == nil {
+					stats.Jvm = utils.ParseJCMDResponse(jcmdData)
+				}
 			}
 		}
 		if stats.Jvm == nil {
@@ -181,18 +219,21 @@ func (t *tty) GetStatsImpl(environment *pufferpanel.Environment) (*pufferpanel.S
 	}
 
 	t.lastStats = stats
+	t.lastStatTime = time.Now()
 
 	return stats, nil
 }
 
-func (t *tty) SendCodeImpl(environment *pufferpanel.Environment, code int) error {
-	running, err := environment.IsRunning()
-
-	if err != nil || !running {
-		return err
+func (t *tty) SendCodeImpl(_ *pufferpanel.Environment, code int) error {
+	pr := t.getMainProcess()
+	if pr == nil || pr.Process == nil {
+		return nil
 	}
-
-	return t.mainProcess.Process.Signal(syscall.Signal(code))
+	err := pr.Process.Signal(syscall.Signal(code))
+	if errors.Is(err, os.ErrProcessDone) || errors.Is(err, syscall.ESRCH) {
+		return nil
+	}
+	return err
 }
 
 func (t *tty) GetUidImpl(*pufferpanel.Environment) int {
@@ -203,26 +244,32 @@ func (t *tty) GetGidImpl(*pufferpanel.Environment) int {
 	return -1
 }
 
-func (t *tty) IsRunningImpl(*pufferpanel.Environment) (isRunning bool, err error) {
-	isRunning = t.mainProcess != nil && t.mainProcess.Process != nil
-	if isRunning {
-		pr, pErr := os.FindProcess(t.mainProcess.Process.Pid)
-		if pr == nil || pErr != nil {
-			isRunning = false
-		} else if pr.Signal(syscall.Signal(0)) != nil {
-			isRunning = false
-		}
-	}
-	return
+func (t *tty) getMainProcess() *exec.Cmd {
+	t.processLock.RLock()
+	defer t.processLock.RUnlock()
+	return t.mainProcess
 }
 
-func (t *tty) handleClose(environment *pufferpanel.Environment, callback func(exitCode int)) {
-	err := t.mainProcess.Wait()
+func (t *tty) IsRunningImpl(*pufferpanel.Environment) (bool, error) {
+	pr := t.getMainProcess()
+	return pr != nil && pr.Process != nil, nil
+}
+
+func (t *tty) handleClose(environment *pufferpanel.Environment, pr *exec.Cmd, processTty *os.File, outputDone <-chan struct{}, callback func(exitCode int)) {
+	defer utils.Close(processTty)
+	err := pr.Wait()
+
+	select {
+	case <-outputDone:
+	case <-time.After(2 * time.Second):
+		environment.Log(logging.Error, "Timed out waiting for process output to finish")
+		_ = processTty.Close()
+	}
 
 	_ = environment.Console.Close()
 
 	var exitCode int
-	if t.mainProcess.ProcessState == nil || err != nil {
+	if pr.ProcessState == nil || err != nil {
 		var psErr *exec.ExitError
 		if errors.As(err, &psErr) {
 			exitCode = psErr.ExitCode()
@@ -230,7 +277,7 @@ func (t *tty) handleClose(environment *pufferpanel.Environment, callback func(ex
 			exitCode = 1
 		}
 	} else {
-		exitCode = t.mainProcess.ProcessState.ExitCode()
+		exitCode = pr.ProcessState.ExitCode()
 	}
 	environment.LastExitCode = exitCode
 
@@ -238,26 +285,27 @@ func (t *tty) handleClose(environment *pufferpanel.Environment, callback func(ex
 		environment.Log(logging.Error, "Error waiting on process: %s\n", err)
 	}
 
-	if t.mainProcess != nil && t.mainProcess.ProcessState != nil {
-		environment.Log(logging.Debug, "%s\n", t.mainProcess.ProcessState.String())
+	if pr.ProcessState != nil {
+		environment.Log(logging.Debug, "%s\n", pr.ProcessState.String())
 	}
 
-	if t.mainProcess != nil && t.mainProcess.Process != nil {
-		_ = t.mainProcess.Process.Release()
+	if pr.Process != nil {
+		_ = pr.Process.Release()
 	}
 
 	t.statLocker.Lock()
+	t.lastStats = nil
+	t.lastStatTime = time.Time{}
+	t.disableSpecialStats = false
 	t.statLocker.Unlock()
 
-	//if we are using unshare AND we're in tmp, we can nuke the workspace at this point
-	if !t.DisableUnshare && strings.HasPrefix(t.mainProcess.Dir, os.TempDir()) {
-		err = os.RemoveAll(t.mainProcess.Dir)
-		if err != nil {
-			logging.Debug.Printf("Failed to delete %s: %s", t.mainProcess.Dir, err.Error())
-		}
-	}
+	t.cleanupTempDir()
 
-	t.mainProcess = nil
+	t.processLock.Lock()
+	if t.mainProcess == pr {
+		t.mainProcess = nil
+	}
+	t.processLock.Unlock()
 
 	_ = environment.StatusTracker.WriteMessage(pufferpanel.Transmission{
 		Message: pufferpanel.ServerRunning{
@@ -268,8 +316,6 @@ func (t *tty) handleClose(environment *pufferpanel.Environment, callback func(ex
 	})
 
 	//t.disableStdin = false
-	t.disableSpecialStats = false
-
 	environment.Wait.Unlock()
 
 	if callback != nil {
@@ -277,31 +323,44 @@ func (t *tty) handleClose(environment *pufferpanel.Environment, callback func(ex
 	}
 }
 
-func activateAttachAPI(pid int) error {
+func (t *tty) cleanupTempDir() {
+	if t.tempDir == "" {
+		return
+	}
+	if err := os.RemoveAll(t.tempDir); err != nil {
+		logging.Error.Printf("Failed to delete temporary workspace %s: %s", t.tempDir, err)
+	}
+	t.tempDir = ""
+}
+
+func activateAttachAPI(proc *os.Process) error {
+	pid := proc.Pid
 	// It's not, lets do a quick ceremony of touching a file and
 	// sending SIGQUIT to activate this feature
 	attachpath := attachPath(pid)
-	if err := os.WriteFile(attachpath, nil, 0660); err != nil {
+	marker, err := os.OpenFile(attachpath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0660)
+	if err != nil {
 		return fmt.Errorf("could not touch file to activate attach api: %w", err)
 	}
-
 	defer func() {
-		_ = os.Remove(attachpath)
+		if err := os.Remove(attachpath); err != nil && !os.IsNotExist(err) {
+			logging.Error.Printf("Could not remove Java attach marker %s: %v", attachpath, err)
+		}
 	}()
-
-	proc, err := os.FindProcess(pid)
-	if err != nil { // can't happen on unix
-		return fmt.Errorf("could not find process: %w", err)
+	if err := marker.Close(); err != nil {
+		return fmt.Errorf("could not close Java attach marker: %w", err)
 	}
 
-	if err = proc.Signal(syscall.SIGQUIT); err != nil {
+	if err := proc.Signal(syscall.SIGQUIT); err != nil {
 		return fmt.Errorf("could not send signal 3 to activate attach API: %w", err)
 	}
 
 	// Check if the UNIX socket is active
 	sock := socketPath(pid)
 	for i := 1; i < 10; i++ {
-		if _, err = os.Stat(sock); err != nil && !os.IsNotExist(err) {
+		if _, err = os.Stat(sock); err == nil {
+			return nil
+		} else if !os.IsNotExist(err) {
 			return err
 		}
 
@@ -310,7 +369,7 @@ func activateAttachAPI(pid int) error {
 	}
 
 	//if we got here, then the file wasn't available or otherwise not good anymore
-	return err
+	return fmt.Errorf("Java attach socket did not appear: %w", err)
 }
 
 func attachPath(pid int) string {
@@ -321,13 +380,15 @@ func socketPath(pid int) string {
 	return fmt.Sprintf("/proc/%v/root/tmp/.java_pid%v", pid, pid)
 }
 
-func (t *tty) initiateJCMD() (*net.UnixConn, error) {
-	pid := t.mainProcess.Process.Pid
-	sock := socketPath(pid)
+func (t *tty) initiateJCMD(proc *os.Process) (*net.UnixConn, error) {
+	sock := socketPath(proc.Pid)
 
 	// Check if the UNIX socket is active
-	if _, err := os.Stat(sock); err != nil && os.IsNotExist(err) {
-		if err = activateAttachAPI(pid); err != nil {
+	if _, err := os.Stat(sock); err != nil {
+		if !os.IsNotExist(err) {
+			return nil, err
+		}
+		if err = activateAttachAPI(proc); err != nil {
 			return nil, err
 		}
 	}
@@ -354,7 +415,7 @@ var cmdList = []string{
 
 const Shell = "bash"
 
-func (t *tty) createCmd(rootDir, workDir string) (pr *exec.Cmd, err error) {
+func (t *tty) createCmd(rootDir, workDir, command string) (pr *exec.Cmd, err error) {
 	if workDir == "" {
 		workDir = rootDir
 	} else {
@@ -362,7 +423,7 @@ func (t *tty) createCmd(rootDir, workDir string) (pr *exec.Cmd, err error) {
 	}
 
 	if t.DisableUnshare || config.SecurityDisableUnshare.Value() {
-		pr = exec.Command(Shell, "-c", "${PUFFERPANEL_SERVER_COMMAND}")
+		pr = exec.Command(Shell, "-c", command)
 		pr.SysProcAttr = &syscall.SysProcAttr{Setctty: true, Setsid: true}
 		pr.Dir = workDir
 		return
@@ -375,6 +436,9 @@ func (t *tty) createCmd(rootDir, workDir string) (pr *exec.Cmd, err error) {
 	mountFolders := []string{rootDirMount, binaryFolderMount, cacheFolderMount}
 	for _, v := range t.Mounts {
 		mountFolders = append(mountFolders, removeRoot(v))
+	}
+	for i := range mountFolders {
+		mountFolders[i] = quoteShellArgument(mountFolders[i])
 	}
 
 	unshareArgs := make([]string, len(cmdList))
@@ -401,21 +465,21 @@ func (t *tty) createCmd(rootDir, workDir string) (pr *exec.Cmd, err error) {
 		localPath := removeRoot(absPath)
 		dir := removeRoot(filepath.Dir(absPath))
 		unshareArgs = append(unshareArgs,
-			fmt.Sprintf("mkdir -p %s", dir),
-			fmt.Sprintf("touch %s", localPath),
-			fmt.Sprintf("mount --rbind %s %s", absPath, localPath),
+			fmt.Sprintf("mkdir -p -- %s", quoteShellArgument(dir)),
+			fmt.Sprintf("touch -- %s", quoteShellArgument(localPath)),
+			fmt.Sprintf("mount --rbind -- %s %s", quoteShellArgument(absPath), quoteShellArgument(localPath)),
 		)
 	}
 
 	unshareArgs = append(unshareArgs,
-		fmt.Sprintf("mkdir -p %s", strings.Join(mountFolders, " ")),
-		fmt.Sprintf("mount --bind %s %s", rootDir, rootDirMount),
-		fmt.Sprintf("mount --bind -o ro %s %s", config.BinariesFolder.Value(), binaryFolderMount),
+		fmt.Sprintf("mkdir -p -- %s", strings.Join(mountFolders, " ")),
+		fmt.Sprintf("mount --bind -- %s %s", quoteShellArgument(rootDir), quoteShellArgument(rootDirMount)),
+		fmt.Sprintf("mount --bind -o ro -- %s %s", quoteShellArgument(config.BinariesFolder.Value()), quoteShellArgument(binaryFolderMount)),
 		//fmt.Sprintf("mount --bind -o ro %s %s", config.CacheFolder.Value(), cacheFolderMount),
 	)
 
 	for _, v := range t.Mounts {
-		unshareArgs = append(unshareArgs, fmt.Sprintf("mount --bind %s %s", v, removeRoot(v)))
+		unshareArgs = append(unshareArgs, fmt.Sprintf("mount --bind -- %s %s", quoteShellArgument(v), quoteShellArgument(removeRoot(v))))
 	}
 
 	unshareArgs = append(unshareArgs,
@@ -428,13 +492,14 @@ func (t *tty) createCmd(rootDir, workDir string) (pr *exec.Cmd, err error) {
 		//needs to be lazy because the old root is considered busy as it's still the root outside the namespace
 		"umount -l /old-root",
 		"rm -r /old-root",
-		fmt.Sprintf("unshare -U -w %s --map-user=%d --map-group=%d %s -c '${PUFFERPANEL_SERVER_COMMAND}'", workDir, os.Getuid(), os.Getgid(), Shell))
+		fmt.Sprintf("unshare -U -w %s --map-user=%d --map-group=%d %s -c \"$PUFFERPANEL_SERVER_COMMAND\"", quoteShellArgument(workDir), os.Getuid(), os.Getgid(), Shell))
 
 	pr = exec.Command(Shell, "-c", strings.Join(unshareArgs, " && "))
 	pr.Dir, err = os.MkdirTemp("", "unshare-pp-")
 	if err != nil {
 		return
 	}
+	t.tempDir = pr.Dir
 	pr.SysProcAttr = &syscall.SysProcAttr{
 		Setctty: true,
 		Setsid:  true,
@@ -465,6 +530,23 @@ func (t *tty) createCmd(rootDir, workDir string) (pr *exec.Cmd, err error) {
 
 func removeRoot(path string) string {
 	return strings.TrimPrefix(path, "/")
+}
+
+func quoteShellArgument(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
+}
+
+func ttyCommand(command string) (string, error) {
+	executable, args := utils.SplitArguments(command)
+	if executable == "" {
+		return "", errors.New("process command is empty")
+	}
+	quoted := make([]string, 0, len(args)+1)
+	quoted = append(quoted, quoteShellArgument(executable))
+	for _, arg := range args {
+		quoted = append(quoted, quoteShellArgument(arg))
+	}
+	return strings.Join(quoted, " "), nil
 }
 
 var jcmdCommand = []string{"1", "\x00", "jcmd", "\x00", "GC.heap_info", "\x00", "\x00", "\x00"}

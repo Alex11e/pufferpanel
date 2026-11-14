@@ -84,9 +84,11 @@ func SplitArguments(source string) (cmd string, arguments []string) {
 	var parts []string
 	var current strings.Builder
 	quoteMode := false
+	argStarted := false
 	for i := 0; i < len(source); i++ {
 		switch source[i] {
 		case '\\':
+			argStarted = true
 			if quoteMode && i+1 < len(source) && (source[i+1] == '\\' || source[i+1] == '"') {
 				current.WriteByte(source[i+1])
 				i++
@@ -94,22 +96,25 @@ func SplitArguments(source string) (cmd string, arguments []string) {
 			}
 			current.WriteByte(source[i])
 		case '"':
+			argStarted = true
 			quoteMode = !quoteMode
 		case ' ', '\t', '\r', '\n':
 			if quoteMode {
 				current.WriteByte(source[i])
 				continue
 			}
-			if current.Len() > 0 {
+			if argStarted {
 				parts = append(parts, current.String())
 				current.Reset()
+				argStarted = false
 			}
 		default:
+			argStarted = true
 			current.WriteByte(source[i])
 		}
 	}
 
-	if current.Len() > 0 {
+	if argStarted {
 		parts = append(parts, current.String())
 	}
 
@@ -176,16 +181,23 @@ func SplitArgumentsLegacy(source string) (cmd string, arguments []string) {
 }
 
 func MergeArguments(arguments []string) string {
-	var result string
-	for _, v := range arguments {
-		if result != "" {
-			result += " "
+	var result strings.Builder
+	for i, v := range arguments {
+		if i > 0 {
+			result.WriteByte(' ')
 		}
-		if strings.Contains(v, " ") && !strings.HasPrefix(v, "\"") {
-			result += "\"" + v + "\""
+		if v == "" || strings.ContainsAny(v, " \t\r\n\"\\") {
+			result.WriteByte('"')
+			for _, ch := range v {
+				if ch == '\\' || ch == '"' {
+					result.WriteByte('\\')
+				}
+				result.WriteRune(ch)
+			}
+			result.WriteByte('"')
 		} else {
-			result += v
+			result.WriteString(v)
 		}
 	}
-	return result
+	return result.String()
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Remote bootstrapper. Intended for: bash <(curl -fsSL URL)
+# Remote bootstrapper. Download successfully before running; see README.md.
 # It only supports Debian/Ubuntu because it installs Docker using apt.
 REPOSITORY="https://github.com/Alex11e/pufferpanel.git"
 BRANCH="v3"

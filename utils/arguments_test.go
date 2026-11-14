@@ -98,6 +98,11 @@ func TestSplitArguments(t *testing.T) {
 			wantCmd:       "java",
 			wantArguments: []string{"-jar", "server.jar"},
 		},
+		{
+			args:          `command "" "a b"`,
+			wantCmd:       "command",
+			wantArguments: []string{"", "a b"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -122,7 +127,7 @@ func TestMergeArguments(t *testing.T) {
 			args:     []string{"java", "-jar", "test.jar"},
 		},
 		{
-			expected: "java -jar \"test.jar\"",
+			expected: "java -jar \"\\\"test.jar\\\"\"",
 			args:     []string{"java", "-jar", "\"test.jar\""},
 		},
 		{
@@ -135,7 +140,7 @@ func TestMergeArguments(t *testing.T) {
 		},
 		{
 			expected: "\"C:\\\\Program Files\\\\Java\\\\bin\\\\java.exe\" -jar \"test this.jar\" noGui",
-			args:     []string{"\"C:\\\\Program Files\\\\Java\\\\bin\\\\java.exe\"", "-jar", "test this.jar", "noGui"},
+			args:     []string{"C:\\Program Files\\Java\\bin\\java.exe", "-jar", "test this.jar", "noGui"},
 		},
 	}
 	for _, tt := range tests {
@@ -145,6 +150,14 @@ func TestMergeArguments(t *testing.T) {
 				t.Errorf("MergeArguments() got = %v, want %v", result, tt.expected)
 			}
 		})
+	}
+}
+
+func TestMergeArgumentsRoundTrip(t *testing.T) {
+	args := []string{"command", "", `a "quoted" value`, `C:\path\file`, "value;echo"}
+	command, parsed := SplitArguments(MergeArguments(args))
+	if !reflect.DeepEqual(append([]string{command}, parsed...), args) {
+		t.Fatalf("arguments did not round-trip: %q, %q", command, parsed)
 	}
 }
 

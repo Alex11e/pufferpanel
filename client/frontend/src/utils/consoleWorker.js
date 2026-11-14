@@ -20,7 +20,14 @@ function handleCarriageReturn(line) {
 
 function markDaemon(line, panelName) {
   if (line.trim().indexOf('[DAEMON]') === 0) {
-    return `<span class="daemon-marker" data-name="${panelName}"></span>` + line.substring(8)
+    const safeName = String(panelName).replace(/[&<>"']/g, char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[char])
+    return `<span class="daemon-marker" data-name="${safeName}"></span>` + line.substring(8)
   }
 
   return line
@@ -30,37 +37,21 @@ function handleLine(line, panelName) {
   return markDaemon(handleCarriageReturn(line), panelName)
 }
 
-function decode(lastIncomplete, b64) {
+function decode(b64) {
   const bin = atob(b64)
-  const bytes = new Uint8Array(bin.length + lastIncomplete.length)
+  const bytes = new Uint8Array(bin.length)
   for (let i = 0; i < bytes.length; i++) {
-    if (i < lastIncomplete.length) {
-      bytes[i] = lastIncomplete[i]
-    } else {
-      bytes[i] = bin.charCodeAt(i - lastIncomplete.length)
-    }
+    bytes[i] = bin.charCodeAt(i)
   }
-  let decoded = decoder.decode(bytes)
-  let incomplete = new Uint8Array(0)
-  if (decoded.slice(-1) === '�') {
-    for (let i = 0; i < 3; i++) {
-      if (decoder.decode(bytes.slice(i-3)) === '�') {
-        decoded = decoded.slice(0, -1)
-        incomplete = bytes.slice(i-3)
-        break
-      }
-    }
-  }
-  return { decoded, incomplete }
+  return decoder.decode(bytes, { stream: true })
 }
 
 let lastIncompleteLine = null
-let lastIncompleteChar = new Uint8Array(0)
 
 onmessage = function (e) {
   if (e.data.logs.length === 0) return
-  const { decoded, incomplete } = decode(lastIncompleteChar, Array.isArray(e.data.logs) ? e.data.logs.join('') : e.data.logs)
-  lastIncompleteChar = incomplete
+  const decoded = decode(Array.isArray(e.data.logs) ? e.data.logs.join('') : e.data.logs)
+  if (!decoded) return
   let newLines = decoded.replaceAll('\r\n', '\n')
   const endOnNewline = newLines.endsWith('\n')
   newLines = newLines.split('\n')
