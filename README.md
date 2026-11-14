@@ -52,6 +52,45 @@ independent backup before restoring. Automatic retention removes older
 automatic backups only after the newest archive passes validation; panel and
 remote nodes must be updated together for this protection.
 
+#### Local panel backup and restore (Linux)
+
+The Linux installer has separate options **5** (backup) and **6** (restore).
+It lists supported local mounted filesystems and creates a
+`pufferpanel-backups` folder on the selected filesystem. Backups are compressed
+and encrypted with GnuPG; keep the password separately. Python 3, GnuPG, Docker
+and a running Docker daemon are required.
+
+Stop all servers and the panel before either operation, for example from the
+repository root:
+
+```sh
+docker compose -f deploy/docker-compose.yml stop -t 120 pufferpanel
+```
+
+The tool refuses to proceed while the panel, a labeled local server container,
+or the separate Docker-node container is running. Stop any other processes
+that write the data manually. Select option **5** and choose the destination
+and password. Restart the panel separately when the backup has completed.
+
+To restore on another Linux machine, install Docker, Python 3, GnuPG and Git,
+attach and mount the storage device, then run the remote installer and choose
+option **6**. It downloads the panel checkout if needed. Select the storage
+and backup, then enter its password. The tool validates and decrypts into a
+temporary directory before installing the data; it refuses to overwrite an
+existing `data` directory. Preserve or move that directory yourself first if
+necessary. After restoration, use option **2** to build and start the panel.
+Use a compatible panel version and review node addresses and credentials on
+the new host.
+
+This covers the standard Compose `data` directory and its SQLite panel
+database, users, configuration, local server files and existing backups.
+It does **not** capture remote nodes, external databases, separately mounted
+server directories, Paymenter, Docker volumes, external environment variables,
+or external services. Back these up and restore them separately. Customized
+panel database or Compose data mounts are rejected rather than silently
+producing an incomplete panel backup. Backups and restored files contain
+credentials and other sensitive data; protect the storage and the password.
+
 #### Remote Server Setup (Debian / Ubuntu)
 For a fresh Debian or Ubuntu server, download and run the automated installation
 script. This requires `bash`, `curl`, and working DNS and HTTPS access:

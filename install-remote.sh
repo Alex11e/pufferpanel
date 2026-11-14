@@ -72,6 +72,21 @@ manage_paymenter() {
   $SUDO bash "$INSTALL_DIR/install-paymenter.sh" --menu
 }
 
+manage_backup() {
+  if [[ ! -f "$INSTALL_DIR/backup-panel.py" && "$1" == restore && ! -e "$INSTALL_DIR" ]]; then
+    if ! command -v git >/dev/null 2>&1; then
+      echo "A másik gépen előbb telepítsd a git és python3 csomagokat." >&2
+      return 1
+    fi
+    $SUDO git clone --branch "$BRANCH" --single-branch "$REPOSITORY" "$INSTALL_DIR"
+  fi
+  if [[ ! -f "$INSTALL_DIR/backup-panel.py" ]]; then
+    echo "A mentőprogram nem található. Frissítsd a panel programfájljait, az adatokat megőrizve." >&2
+    return 1
+  fi
+  $SUDO python3 "$INSTALL_DIR/backup-panel.py" "$1"
+}
+
 uninstall_panel() {
   echo "PufferPanel teljes eltávolítás — minden elemhez külön megerősítés kell."
   if command -v docker >/dev/null 2>&1 && ask_yes_no "Leállítod és eltávolítod a PufferPanel konténert?"; then
@@ -109,6 +124,8 @@ echo "1) PufferPanel eltávolítása"
 echo "2) PufferPanel telepítése vagy frissítése"
 echo "3) Felhasználó létrehozása"
 echo "4) Paymenter telepítése, frissítése vagy eltávolítása"
+echo "5) Helyi titkosított panelmentés"
+echo "6) Panel visszaállítása helyi mentésből"
 printf 'Választás: ' >/dev/tty
 read -r INSTALL_ACTION </dev/tty
 case "$INSTALL_ACTION" in
@@ -116,6 +133,8 @@ case "$INSTALL_ACTION" in
   2) ;;
   3) create_user; exit $? ;;
   4) manage_paymenter; exit $? ;;
+  5) manage_backup backup; exit $? ;;
+  6) manage_backup restore; exit $? ;;
   *) echo "Érvénytelen választás." >&2; exit 1 ;;
 esac
 

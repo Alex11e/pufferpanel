@@ -48,6 +48,7 @@ Write-Host '2) PufferPanel telepítése vagy frissítése'
 Write-Host '3) Felhasználó létrehozása'
 Write-Host '4) Frissítés GitHub-verzió alapján (update.bat)'
 Write-Host 'A Paymenter telepítése és kezelése jelenleg csak Linuxon támogatott.'
+Write-Host 'A titkosított helyi panelmentés és visszaállítás jelenleg csak Linuxon támogatott.'
 $InstallAction = Read-Host 'Választás'
 if ($InstallAction -eq '1') { Remove-PanelFiles; exit 0 }
 if ($InstallAction -eq '3') { New-PanelUser; exit 0 }
