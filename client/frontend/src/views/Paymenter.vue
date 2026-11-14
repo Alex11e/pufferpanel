@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 const api = inject('api')
 const { t } = useI18n()
 const setup = 'sudo bash install-paymenter.sh --menu'
+const network = 'sudo bash install-paymenter.sh --network'
 const compose = 'sudo docker compose --project-name pufferpanel-paymenter --env-file /opt/pufferpanel-paymenter/config.env -f deploy/paymenter-compose.yml'
 </script>
 
@@ -15,6 +16,8 @@ const compose = 'sudo docker compose --project-name pufferpanel-paymenter --env-
     <h2>{{ t('paymenter.InstallTitle') }}</h2>
     <p>{{ t('paymenter.InstallHint') }}</p>
     <pre><code>{{ setup }}</code></pre>
+    <p>{{ t('paymenter.NetworkHint') }}</p>
+    <pre><code>{{ network }}</code></pre>
     <p>{{ t('paymenter.InitHint') }}</p>
     <pre><code>{{ compose }} exec paymenter php artisan app:init
 {{ compose }} exec paymenter php artisan db:seed --class=CustomPropertySeeder

@@ -121,8 +121,22 @@ The Paymenter installer is not supported on Windows or macOS.
 
 After the first installation, complete the interactive initialization commands
 shown on the panel's admin Paymenter page. Paymenter is a separate service,
-not part of the panel process. It listens only on `127.0.0.1:8081`; configure
-your own HTTPS reverse proxy or Cloudflare Tunnel before exposing it.
+not part of the panel process. By default it listens only on `127.0.0.1:8081`.
+To access it from another device on a trusted local network, run
+`sudo bash install-paymenter.sh --network` from the repository root and select
+the server's private IPv4 address. Open `http://SERVER-IP:8081` on that device.
+The installer menu also offers this setting for an existing installation.
+If the address changes, repeat the selection. Restrict port 8081 to trusted
+devices with a firewall: HTTP traffic is unencrypted. Configure an HTTPS
+reverse proxy or Cloudflare Tunnel for public access.
+
+If the connection is refused, check the selected IP and port, the firewall,
+and container status and logs:
+
+```sh
+sudo docker compose --project-name pufferpanel-paymenter --env-file /opt/pufferpanel-paymenter/config.env -f deploy/paymenter-compose.yml ps
+sudo docker compose --project-name pufferpanel-paymenter --env-file /opt/pufferpanel-paymenter/config.env -f deploy/paymenter-compose.yml logs --tail 100 paymenter database
+```
 
 Update pulls the image versions specified in `deploy/paymenter-compose.yml`;
 it does not automatically select the latest Paymenter release. It creates a new
