@@ -102,9 +102,16 @@ func hostingTemplate(kind string) *pufferpanel.Server {
 
 // proxyStartScript builds the Caddyfile from validated environment variables, so no user text reaches the config unchecked.
 const proxyStartScript = `set -e
-echo "$PROXY_DOMAIN" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$' || { echo "Invalid domain"; exit 1; }
-echo "$PROXY_UPSTREAM" | grep -Eq '^[A-Za-z0-9._-]+:[0-9]{1,5}$' || { echo "Invalid upstream, use host:port"; exit 1; }
-printf '%s {\n\treverse_proxy %s\n}\n' "$PROXY_DOMAIN" "$PROXY_UPSTREAM" > /data/Caddyfile
+: > /data/Caddyfile
+echo "$PROXY_ROUTES" | tr ',' '\n' | while IFS= read -r route; do
+  [ -n "$route" ] || continue
+  domain=$(echo "$route" | cut -d= -f1)
+  upstream=$(echo "$route" | cut -d= -f2-)
+  echo "$domain" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$' || { echo "Invalid domain: $domain"; exit 1; }
+  echo "$upstream" | grep -Eq '^[A-Za-z0-9._-]+:[0-9]{1,5}$' || { echo "Invalid upstream for $domain, use host:port"; exit 1; }
+  printf '%s {\n\treverse_proxy %s\n}\n' "$domain" "$upstream" >> /data/Caddyfile
+done
+[ -s /data/Caddyfile ] || { echo "No routes configured"; exit 1; }
 exec caddy run --config /data/Caddyfile --adapter caddyfile
 `
 
@@ -120,8 +127,7 @@ func proxyTemplate() *pufferpanel.Server {
 		Identifier: "reverse-proxy",
 		Display:    "Domain + reverse proxy (HTTPS)",
 		Variables: map[string]pufferpanel.Variable{
-			"proxy_domain":   hostingVar("string", "", "Domain", "Domain that points to this node; HTTPS certificates are issued automatically.", true, true),
-			"proxy_upstream": hostingVar("string", "127.0.0.1:8080", "Upstream", "Service to forward to, as host:port.", true, true),
+			"proxy_routes": hostingVar("string", "", "Routes", "Comma-separated domain=host:port pairs; HTTPS certificates are issued automatically. Applied on the next start.", true, true),
 		},
 		Environment:           docker,
 		SupportedEnvironments: []pufferpanel.MetadataType{docker},
@@ -133,8 +139,7 @@ func proxyTemplate() *pufferpanel.Server {
 			StopCode:         15,
 			WorkingDirectory: "/data",
 			EnvironmentVariables: map[string]string{
-				"PROXY_DOMAIN":    "${proxy_domain}",
-				"PROXY_UPSTREAM":  "${proxy_upstream}",
+				"PROXY_ROUTES":    "${proxy_routes}",
 				"XDG_DATA_HOME":   "/data/state",
 				"XDG_CONFIG_HOME": "/data/config",
 			},

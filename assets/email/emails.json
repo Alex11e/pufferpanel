@@ -51,6 +51,10 @@
     "subject": "You have been removed from a server",
     "body": "removed-from-server.html"
   },
+  "serverAlert": {
+    "subject": "Server notification",
+    "body": "server-alert.html"
+  },
   "test": {
     "subject": "Email Test",
     "body": "test.html"

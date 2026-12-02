@@ -30,6 +30,8 @@
   "NotificationSettings": "Notifications",
   "DiscordWebhook": "Discord webhook URL",
   "DiscordWebhookHint": "Crashes of servers running on the panel's local node are posted here.",
+  "NotifyEmail": "Notification e-mail address",
+  "NotifyEmailHint": "Crash e-mails are sent here. Requires a working e-mail provider below.",
   "NotifyOnStop": "Also notify on normal stops",
   "SaveNotificationSettings": "Save notification settings",
   "TestNotification": "Send test notification",

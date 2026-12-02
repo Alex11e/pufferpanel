@@ -12,6 +12,7 @@ import (
 
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
+	"github.com/pufferpanel/pufferpanel/v3/services"
 )
 
 var notifyClient = &http.Client{Timeout: 5 * time.Second}
@@ -57,7 +58,8 @@ func SendDiscordNotification(message string) error {
 }
 
 func (p *Server) notifyExit(exitCode int, graceful bool) {
-	if config.NotifyDiscordWebhook.Value() == "" || (graceful && !config.NotifyOnStop.Value()) {
+	webhook, recipient := config.NotifyDiscordWebhook.Value(), config.NotifyEmail.Value()
+	if (webhook == "" && recipient == "") || (graceful && !config.NotifyOnStop.Value()) {
 		return
 	}
 	name := p.Display
@@ -68,9 +70,18 @@ func (p *Server) notifyExit(exitCode int, graceful bool) {
 	if !graceful {
 		message = fmt.Sprintf("⚠️ Server **%s** crashed (exit code %d).", name, exitCode)
 	}
-	go func() {
-		if err := SendDiscordNotification(message); err != nil {
-			p.Log(logging.Error, "Failed to send notification for server %s: %s", p.Id(), err)
-		}
-	}()
+	if webhook != "" {
+		go func() {
+			if err := SendDiscordNotification(message); err != nil {
+				p.Log(logging.Error, "Failed to send notification for server %s: %s", p.Id(), err)
+			}
+		}()
+	}
+	if recipient != "" {
+		go func() {
+			if err := services.GetEmailService().SendEmail(recipient, "serverAlert", map[string]interface{}{"Message": message}, false); err != nil {
+				p.Log(logging.Error, "Failed to email notification for server %s: %s", p.Id(), err)
+			}
+		}()
+	}
 }

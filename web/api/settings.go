@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"net/mail"
 	"github.com/gin-gonic/gin"
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
@@ -185,6 +186,11 @@ func validateSetting(key, value string) error {
 	if key == config.NotifyDiscordWebhook.Key() && value != "" {
 		return servers.ValidateDiscordWebhook(value)
 	}
+	if key == config.NotifyEmail.Key() && value != "" {
+		if _, err := mail.ParseAddress(value); err != nil {
+			return errors.New("invalid e-mail address")
+		}
+	}
 	return nil
 }
 
@@ -217,6 +223,7 @@ var editableStringEntries = []config.StringEntry{
 	config.ThemeSettings,
 	config.MasterUrl,
 	config.NotifyDiscordWebhook,
+	config.NotifyEmail,
 }
 var editableBoolEntries = []config.BoolEntry{
 	config.RegistrationEnabled,

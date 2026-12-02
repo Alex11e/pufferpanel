@@ -52,6 +52,7 @@ if (import.meta.env.DEV) {
 }
 const discordWebhook = ref('')
 const notifyOnStop = ref(false)
+const notifyEmail = ref('')
 const emailProvider = ref('none')
 const emailFields = ref([])
 const email = ref({
@@ -96,7 +97,7 @@ async function saveEmailSettings() {
 }
 
 async function saveNotificationSettings() {
-  await api.settings.set({ 'panel.notifications.discordWebhook': discordWebhook.value.trim(), 'panel.notifications.onStop': notifyOnStop.value })
+  await api.settings.set({ 'panel.notifications.discordWebhook': discordWebhook.value.trim(), 'panel.notifications.onStop': notifyOnStop.value, 'panel.notifications.email': notifyEmail.value.trim() })
   toast.success(t('settings.Saved'))
 }
 
@@ -123,6 +124,7 @@ onMounted(async () => {
   })
   await themeChanged()
   discordWebhook.value = (await api.settings.get('panel.notifications.discordWebhook')) || ''
+  notifyEmail.value = (await api.settings.get('panel.notifications.email')) || ''
   const stopNotice = await api.settings.get('panel.notifications.onStop')
   notifyOnStop.value = stopNotice === 'true' || stopNotice === true
   themeSettings.value = themeApi.deserializeThemeSettings(
@@ -160,6 +162,7 @@ function updateThemeSetting(name, newSetting) {
     <div class="notifications">
       <h1 v-text="t('settings.NotificationSettings')" />
       <text-field v-model="discordWebhook" type="password" :label="t('settings.DiscordWebhook')" :hint="t('settings.DiscordWebhookHint')" />
+      <text-field v-model="notifyEmail" type="email" :label="t('settings.NotifyEmail')" :hint="t('settings.NotifyEmailHint')" />
       <toggle v-model="notifyOnStop" :label="t('settings.NotifyOnStop')" />
       <btn color="primary" @click="saveNotificationSettings()"><icon name="save" />{{ t('settings.SaveNotificationSettings') }}</btn>
       <btn color="primary" @click="testNotification()"><icon name="test" />{{ t('settings.TestNotification') }}</btn>

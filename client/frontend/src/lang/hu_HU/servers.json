@@ -127,8 +127,7 @@
       "hint": "Caddy reverse proxy automatikus Let's Encrypt tanúsítványokkal a domainjeidhez.",
       "empty": "Még nincs beállított domain.",
       "create": "Új domain proxy",
-      "domain": "Domain",
-      "upstream": "Cél (host:port)",
+      "routes": "Útvonalak (domain=host:port, vesszővel elválasztva)",
       "createHint": "Állítsd a domain DNS-rekordját erre a node-ra, és győződj meg róla, hogy a 80-as és 443-as port szabad és elérhető. A Caddy ezután automatikusan beszerzi és megújítja a HTTPS tanúsítványt."
     },
     "nodejs": {

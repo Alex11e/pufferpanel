@@ -127,8 +127,7 @@
       "hint": "Caddy reverse proxy with automatic Let's Encrypt certificates for your domains.",
       "empty": "No domains configured yet.",
       "create": "New domain proxy",
-      "domain": "Domain",
-      "upstream": "Upstream (host:port)",
+      "routes": "Routes (domain=host:port, comma-separated)",
       "createHint": "Point the domain's DNS record to this node and make sure ports 80 and 443 are free and reachable. Caddy then obtains and renews the HTTPS certificate automatically."
     },
     "nodejs": {

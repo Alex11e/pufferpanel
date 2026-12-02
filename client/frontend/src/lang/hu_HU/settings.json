@@ -30,6 +30,8 @@
   "NotificationSettings": "Értesítések",
   "DiscordWebhook": "Discord webhook URL",
   "DiscordWebhookHint": "A panel helyi node-ján futó szerverek összeomlásait ide küldjük.",
+  "NotifyEmail": "Értesítési e-mail cím",
+  "NotifyEmailHint": "Az összeomlás-értesítések ide érkeznek. Működő e-mail szolgáltató kell hozzá.",
   "NotifyOnStop": "Normál leállításról is értesítsen",
   "SaveNotificationSettings": "Értesítések mentése",
   "TestNotification": "Tesztértesítés küldése",

@@ -57,8 +57,8 @@ const isStorage = computed(() => props.kind === 'storage')
 const isGibbon = computed(() => props.kind === 'gibbon')
 const isSamba = computed(() => props.kind === 'samba')
 const isProxy = computed(() => props.kind === 'proxy')
-const proxyDomain = ref('')
-const proxyUpstream = ref('127.0.0.1:8080')
+const proxyRoutes = ref('')
+const proxyRoute = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?=[A-Za-z0-9._-]+:[0-9]{1,5}$/
 const selectedNode = computed(() => nodes.value.find(node => node.value === nodeId.value))
 const templateKind = computed(() => (isBot.value ? (botLanguage.value === 'python' ? 'discordbot-python' : 'discordbot') : isDb.value ? engine.value : isJellyfin.value ? 'jellyfin' : isNodeJs.value ? 'nodejs' : isStaticduomusic.value ? 'staticduomusic' : isStorage.value ? (storageMode.value === 'nextcloud' ? 'storage-nextcloud' : 'storage-files') : isGibbon.value ? 'gibbon' : isSamba.value ? 'storage-samba' : isProxy.value ? 'proxy' : 'web'))
 const versions = computed(() => {
@@ -73,7 +73,7 @@ function errorMessage(failure) {
 }
 
 const canSubmit = computed(() =>
-  (!isProxy.value || (/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(proxyDomain.value.trim()) && /^[A-Za-z0-9._-]+:[0-9]{1,5}$/.test(proxyUpstream.value.trim()))) &&
+  (!isProxy.value || (proxyRoutes.value.trim() !== '' && proxyRoutes.value.split(',').every(route => proxyRoute.test(route.trim())))) &&
   (!isNodeJs.value || repoUrl.value.trim() === '' || /^https:\/\/\S+$/.test(repoUrl.value.trim())) &&
   /^[\x20-\x7e]+$/.test(name.value.trim()) &&
   nodeId.value !== null &&
@@ -173,8 +173,7 @@ async function create() {
     } else if (isWeb.value) {
       data.php_version.value = version.value
     } else if (isProxy.value) {
-      data.proxy_domain.value = proxyDomain.value.trim()
-      data.proxy_upstream.value = proxyUpstream.value.trim()
+      data.proxy_routes.value = proxyRoutes.value.split(',').map(route => route.trim()).join(',')
     } else if (isNodeJs.value) {
       data.node_version.value = version.value
       data.start_script.value = entryFile.value
@@ -333,8 +332,7 @@ async function createGibbon(self) {
       </label>
       <label v-if="isNodeJs">{{ t('servers.services.nodejs.entry') }}<select v-model="entryFile"><option v-for="o in template.data.start_script.options" :key="o.value" :value="o.value">{{ o.value }}</option></select></label>
       <template v-if="isProxy">
-        <label>{{ t('servers.services.proxy.domain') }}<input v-model="proxyDomain" maxlength="253" placeholder="app.example.com" required></label>
-        <label>{{ t('servers.services.proxy.upstream') }}<input v-model="proxyUpstream" maxlength="260" required></label>
+        <label>{{ t('servers.services.proxy.routes') }}<input v-model="proxyRoutes" maxlength="1000" placeholder="app.example.com=127.0.0.1:8080,blog.example.com=127.0.0.1:3000" required></label>
         <p class="hint">{{ t('servers.services.proxy.createHint') }}</p>
       </template>
       <template v-if="isNodeJs">
