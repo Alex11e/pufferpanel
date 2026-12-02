@@ -202,8 +202,8 @@ async function nextStep(e) {
       />
       <a v-if="step !== 'email'" class="change-email" @click="step = 'email'; nextTick(() => emailInput.focus())" v-text="t('users.ChangeEmail')" />
       <text-field
-        ref="passwordInput"
         v-if="step !== 'email'"
+        ref="passwordInput"
         v-model="password"
         type="password"
         name="password"
