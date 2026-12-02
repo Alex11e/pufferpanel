@@ -387,6 +387,156 @@
   border-radius: 5px;
 }
 
+/* Modern polish layer: soft glass surfaces, gradients, rounded shapes, depth */
+#root {
+  --shell-radius: 14px;
+  --shell-shadow: 0 1px 2px rgb(16 32 28 / 6%), 0 8px 24px rgb(16 32 28 / 7%);
+  --shell-shadow-hover: 0 2px 4px rgb(16 32 28 / 8%), 0 16px 38px rgb(16 32 28 / 13%);
+  --shell-glow: color-mix(in srgb, var(--primary) 32%, transparent);
+  background:
+    radial-gradient(900px 480px at 85% -8%, color-mix(in srgb, var(--primary) 13%, transparent), transparent 70%),
+    radial-gradient(700px 420px at -5% 105%, color-mix(in srgb, var(--primary) 9%, transparent), transparent 70%),
+    var(--shell-canvas);
+  background-attachment: fixed;
+}
+
+#root.mode-dark,
+#root.mode-ocean,
+#root.mode-midnight,
+#root.mode-forest {
+  --shell-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 28px rgb(0 0 0 / 28%);
+  --shell-shadow-hover: 0 2px 4px rgb(0 0 0 / 35%), 0 18px 40px rgb(0 0 0 / 38%);
+}
+
+#root .topbar {
+  background: color-mix(in srgb, var(--shell-surface) 78%, transparent);
+  -webkit-backdrop-filter: saturate(160%) blur(16px);
+  backdrop-filter: saturate(160%) blur(16px);
+  box-shadow: 0 1px 0 var(--shell-border), 0 10px 30px rgb(16 32 28 / 6%);
+}
+
+#root .sidebar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--shell-nav) 92%, var(--primary)) 0%, var(--shell-nav) 55%);
+}
+
+#root .sidebar .list-item {
+  border-radius: 10px;
+  transition: background-color calc(160ms * var(--motion)) ease, transform calc(160ms * var(--motion)) ease, color calc(160ms * var(--motion)) ease;
+}
+
+#root .sidebar .list-item:hover {
+  transform: translateX(3px);
+}
+
+#root .sidebar a.router-link-active .list-item,
+#root .sidebar a.active .list-item {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 34%, transparent), rgb(255 255 255 / 6%));
+  box-shadow: inset 3px 0 0 var(--primary), 0 6px 18px rgb(0 0 0 / 18%);
+}
+
+#root .metric,
+#root .vps-card,
+#root .update-card,
+#root .access,
+#root .recent-activity,
+#root .connection,
+#root .panel-announcement {
+  border-radius: var(--shell-radius);
+  box-shadow: var(--shell-shadow);
+  transition: transform calc(180ms * var(--motion)) ease, box-shadow calc(180ms * var(--motion)) ease, border-color calc(180ms * var(--motion)) ease;
+}
+
+#root .metric,
+#root .vps-card {
+  background: linear-gradient(160deg, var(--shell-surface), color-mix(in srgb, var(--shell-surface) 94%, var(--primary)));
+}
+
+#root .metric:hover,
+#root .vps-card:hover,
+#root .update-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--shell-border));
+  box-shadow: var(--shell-shadow-hover);
+}
+
+#root .main > .login {
+  border-radius: 20px;
+  border-top-width: 1px;
+  background: color-mix(in srgb, var(--shell-surface) 88%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow: var(--shell-shadow-hover), 0 0 0 1px var(--shell-glow);
+}
+
+#root h1 {
+  background: linear-gradient(90deg, var(--shell-ink) 40%, color-mix(in srgb, var(--primary) 70%, var(--shell-ink)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+#root .button:not(.icon),
+#root .button.icon {
+  border-radius: 10px;
+  transition: transform calc(140ms * var(--motion)) ease, box-shadow calc(140ms * var(--motion)) ease, filter calc(140ms * var(--motion)) ease;
+}
+
+#root .button.primary:not(.icon) {
+  background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 70%, #000));
+  box-shadow: 0 6px 16px var(--shell-glow);
+}
+
+#root .button:not(:disabled):hover {
+  transform: translateY(-1px);
+  filter: brightness(1.07);
+}
+
+#root .button:not(:disabled):active {
+  transform: translateY(0) scale(0.98);
+}
+
+#root input:not([type='checkbox']):not([type='radio']),
+#root select,
+#root textarea {
+  border-radius: 10px;
+  transition: border-color calc(140ms * var(--motion)) ease, box-shadow calc(140ms * var(--motion)) ease;
+}
+
+#root code {
+  border-radius: 8px;
+}
+
+#root ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+#root ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--shell-muted) 45%, transparent);
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background-clip: padding-box;
+}
+
+#root ::selection {
+  background: var(--shell-glow);
+}
+
+#root.mode-dark-highcontrast {
+  background: #000;
+}
+
+#root.mode-dark-highcontrast h1 {
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+
+#root.mode-dark-highcontrast .topbar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: #000;
+}
+
 @keyframes panel-enter {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
