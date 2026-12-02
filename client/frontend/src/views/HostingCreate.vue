@@ -50,6 +50,8 @@ const isWeb = computed(() => props.kind === 'web')
 const isJellyfin = computed(() => props.kind === 'jellyfin')
 const isNodeJs = computed(() => props.kind === 'nodejs')
 const entryFile = ref('index.js')
+const repoUrl = ref('')
+const repoBranch = ref('')
 const isStaticduomusic = computed(() => props.kind === 'staticduomusic')
 const isStorage = computed(() => props.kind === 'storage')
 const isGibbon = computed(() => props.kind === 'gibbon')
@@ -68,6 +70,7 @@ function errorMessage(failure) {
 }
 
 const canSubmit = computed(() =>
+  (!isNodeJs.value || repoUrl.value.trim() === '' || /^https:\/\/\S+$/.test(repoUrl.value.trim())) &&
   /^[\x20-\x7e]+$/.test(name.value.trim()) &&
   nodeId.value !== null &&
   Number.isInteger(Number(memory.value)) && Number(memory.value) >= 128 &&
@@ -168,6 +171,8 @@ async function create() {
     } else if (isNodeJs.value) {
       data.node_version.value = version.value
       data.start_script.value = entryFile.value
+      data.repo_url.value = repoUrl.value.trim()
+      data.repo_branch.value = repoBranch.value.trim()
     }
 
     const environment = JSON.parse(JSON.stringify(template.value.environment))
@@ -320,6 +325,10 @@ async function createGibbon(self) {
         <select v-model="version"><option v-for="v in versions" :key="v" :value="v">{{ v }}</option></select>
       </label>
       <label v-if="isNodeJs">{{ t('servers.services.nodejs.entry') }}<select v-model="entryFile"><option v-for="o in template.data.start_script.options" :key="o.value" :value="o.value">{{ o.value }}</option></select></label>
+      <template v-if="isNodeJs">
+        <label>{{ t('servers.services.nodejs.repo') }}<input v-model="repoUrl" type="url" maxlength="300" placeholder="https://github.com/user/app.git"></label>
+        <label>{{ t('servers.services.nodejs.branch') }}<input v-model="repoBranch" maxlength="100"></label>
+      </template>
       <p v-if="isNodeJs" class="hint">{{ t('servers.services.nodejs.createHint') }}</p>
       <p v-if="isJellyfin" class="hint">{{ t('servers.services.jellyfin.createHint') }}</p>
       <p v-if="isStaticduomusic" class="hint">{{ t('servers.services.staticduomusic.createHint') }}</p>

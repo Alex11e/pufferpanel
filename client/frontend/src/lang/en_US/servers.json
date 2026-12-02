@@ -128,6 +128,8 @@
       "empty": "No Node.js apps yet.",
       "create": "New Node.js app",
       "entry": "Entry file",
+      "repo": "Git repository (optional, https://)",
+      "branch": "Git branch (optional)",
       "createHint": "A starter Express app (Express, Helmet, Morgan) is created. Upload your own project with the file manager or SFTP; dependencies are installed with npm on every start. The app must listen on the PORT environment variable (3000)."
     },
     "storage": {

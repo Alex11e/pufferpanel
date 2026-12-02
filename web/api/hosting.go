@@ -198,6 +198,24 @@ const server = app.listen(port, '0.0.0.0', () => {
 process.on('SIGTERM', () => server.close(() => process.exit(0)));
 `
 
+// nodeStartScript avoids ${} placeholders, which the panel would substitute; the repository comes only through environment variables.
+const nodeStartScript = `set -e
+if [ -n "$REPO_URL" ]; then
+  case "$REPO_URL" in
+    https://*) ;;
+    *) echo "Only https:// repository URLs are allowed"; exit 1 ;;
+  esac
+  command -v git >/dev/null 2>&1 || apk add --no-cache git
+  [ -d .git ] || git init -q
+  git remote remove origin 2>/dev/null || true
+  git remote add origin "$REPO_URL"
+  if [ -n "$REPO_BRANCH" ]; then git fetch --depth 1 origin "$REPO_BRANCH"; else git fetch --depth 1 origin HEAD; fi
+  git checkout -q -f -B deploy FETCH_HEAD
+fi
+npm install --omit=dev --no-audit --no-fund
+exec node "$START_SCRIPT"
+`
+
 // nodeJSTemplate runs any Node.js app; npm install on every start picks up dependencies of uploaded projects.
 func nodeJSTemplate() *pufferpanel.Server {
 	docker := hostingDocker("node:${node_version}-alpine", "/app", 3000)
@@ -212,6 +230,8 @@ func nodeJSTemplate() *pufferpanel.Server {
 			"ip":           hostingVar("string", "0.0.0.0", "IP", "Address the app listens on.", true, false),
 			"port":         hostingVar("integer", 0, "Port", "Public port of the app (allocated automatically).", true, false),
 			"node_version": hostingOption("22", "Node.js version", "Applied the next time the app starts.", "24", "22", "20"),
+			"repo_url":     hostingVar("string", "", "Git repository", "Optional https:// repository pulled on every start.", false, true),
+			"repo_branch":  hostingVar("string", "", "Git branch", "Branch to deploy; empty uses the default branch.", false, true),
 			"start_script": hostingOption("index.js", "Entry file", "File started with node.", "index.js", "server.js", "app.js", "src/index.js"),
 		},
 		Environment:           docker,
@@ -219,14 +239,18 @@ func nodeJSTemplate() *pufferpanel.Server {
 		Installation: []pufferpanel.ConditionalMetadataType{
 			write("package.json", nodeAppPackageJSON),
 			write("index.js", nodeAppIndex),
+			write("start.sh", nodeStartScript),
 		},
 		Execution: pufferpanel.Execution{
-			Command:          `sh -c "npm install --omit=dev --no-audit --no-fund && node ${start_script}"`,
+			Command:          "sh start.sh",
 			StopCode:         15,
 			WorkingDirectory: "/app",
 			EnvironmentVariables: map[string]string{
-				"PORT":     "3000",
-				"NODE_ENV": "production",
+				"PORT":         "3000",
+				"NODE_ENV":     "production",
+				"REPO_URL":     "${repo_url}",
+				"REPO_BRANCH":  "${repo_branch}",
+				"START_SCRIPT": "${start_script}",
 			},
 		},
 	}

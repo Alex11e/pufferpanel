@@ -128,6 +128,8 @@
       "empty": "Még nincs Node.js alkalmazás.",
       "create": "Új Node.js alkalmazás",
       "entry": "Belépési fájl",
+      "repo": "Git tároló (opcionális, https://)",
+      "branch": "Git ág (opcionális)",
       "createHint": "Létrejön egy induló Express alkalmazás (Express, Helmet, Morgan). Saját projektedet a Fájlok vagy SFTP felületen töltheted fel; a függőségeket az npm minden indításkor telepíti. Az alkalmazásnak a PORT környezeti változón (3000) kell hallgatnia."
     },
     "storage": {
