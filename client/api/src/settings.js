@@ -29,6 +29,11 @@ export class SettingsApi {
     return true
   }
 
+  async sendTestDiscord() {
+    await this._api.post('/api/settings/test/discord')
+    return true
+  }
+
   async sendTestEmail() {
     await this._api.post(`/api/settings/test/email`)
     return true

@@ -27,6 +27,13 @@
   },
   "Saved": "Mentve",
   "TestEmail": "Teszt e-mail",
+  "NotificationSettings": "Értesítések",
+  "DiscordWebhook": "Discord webhook URL",
+  "DiscordWebhookHint": "A panel helyi node-ján futó szerverek összeomlásait ide küldjük.",
+  "NotifyOnStop": "Normál leállításról is értesítsen",
+  "SaveNotificationSettings": "Értesítések mentése",
+  "TestNotification": "Tesztértesítés küldése",
+  "TestNotificationSent": "A teszt értesítés elküldve.",
   "TestEmailSent": "Teszt e-mail elküldve",
   "TestEmailFailed": "Teszt e-mail küldése sikertelen"
 }

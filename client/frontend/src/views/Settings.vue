@@ -50,6 +50,8 @@ if (import.meta.env.DEV) {
   emailProviderConfigs.debug = []
   emailProviders.push({ label: 'Debug', value: 'debug' })
 }
+const discordWebhook = ref('')
+const notifyOnStop = ref(false)
 const emailProvider = ref('none')
 const emailFields = ref([])
 const email = ref({
@@ -93,6 +95,16 @@ async function saveEmailSettings() {
   toast.success(t('settings.Saved'))
 }
 
+async function saveNotificationSettings() {
+  await api.settings.set({ 'panel.notifications.discordWebhook': discordWebhook.value.trim(), 'panel.notifications.onStop': notifyOnStop.value })
+  toast.success(t('settings.Saved'))
+}
+
+async function testNotification() {
+  await api.settings.sendTestDiscord()
+  toast.success(t('settings.TestNotificationSent'))
+}
+
 async function testEmailSettings() {
   await api.settings.sendTestEmail()
   toast.success(t('settings.TestEmailSent'))
@@ -110,6 +122,9 @@ onMounted(async () => {
     email.value[key] = await api.settings.get('panel.email.' + key)
   })
   await themeChanged()
+  discordWebhook.value = (await api.settings.get('panel.notifications.discordWebhook')) || ''
+  const stopNotice = await api.settings.get('panel.notifications.onStop')
+  notifyOnStop.value = stopNotice === 'true' || stopNotice === true
   themeSettings.value = themeApi.deserializeThemeSettings(
     themeSettings.value,
     await api.settings.get('panel.settings.themeSettings')
@@ -141,6 +156,13 @@ function updateThemeSetting(name, newSetting) {
       <text-field v-for="elem in emailFields" :key="elem.key" v-model="email[elem.key]" :type="elem.type" :label="t('settings.email.' + elem.key)" />
       <btn color="primary" @click="saveEmailSettings()"><icon name="save" />{{ t('settings.SaveEmailSettings') }}</btn>
       <btn color="primary" @click="testEmailSettings()"><icon name="test" />{{ t('settings.TestEmail' )}}</btn>
+    </div>
+    <div class="notifications">
+      <h1 v-text="t('settings.NotificationSettings')" />
+      <text-field v-model="discordWebhook" type="password" :label="t('settings.DiscordWebhook')" :hint="t('settings.DiscordWebhookHint')" />
+      <toggle v-model="notifyOnStop" :label="t('settings.NotifyOnStop')" />
+      <btn color="primary" @click="saveNotificationSettings()"><icon name="save" />{{ t('settings.SaveNotificationSettings') }}</btn>
+      <btn color="primary" @click="testNotification()"><icon name="test" />{{ t('settings.TestNotification') }}</btn>
     </div>
   </div>
 </template>

@@ -27,6 +27,13 @@
   },
   "Saved": "Saved",
   "TestEmail": "Test Email",
+  "NotificationSettings": "Notifications",
+  "DiscordWebhook": "Discord webhook URL",
+  "DiscordWebhookHint": "Crashes of servers running on the panel's local node are posted here.",
+  "NotifyOnStop": "Also notify on normal stops",
+  "SaveNotificationSettings": "Save notification settings",
+  "TestNotification": "Send test notification",
+  "TestNotificationSent": "Test notification sent.",
   "TestEmailSent": "Test email sent",
   "TestEmailFailed": "Test email failed to send"
 }

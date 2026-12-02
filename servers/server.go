@@ -565,6 +565,10 @@ func (p *Server) afterExit(exitCode int) {
 		p.CrashCounter = 0
 	}
 
+	if !p.skipAutoRestart {
+		p.notifyExit(exitCode, graceful)
+	}
+
 	mapping := p.DataToMap()
 	mapping["success"] = graceful
 	mapping["exitCode"] = exitCode

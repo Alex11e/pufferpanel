@@ -1,12 +1,14 @@
 package api
 
 import (
+	"errors"
 	"github.com/gin-gonic/gin"
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/response"
 	"github.com/pufferpanel/pufferpanel/v3/scopes"
+	"github.com/pufferpanel/pufferpanel/v3/servers"
 	"github.com/pufferpanel/pufferpanel/v3/services"
 	"github.com/spf13/cast"
 	"net/http"
@@ -19,6 +21,9 @@ func registerSettings(g *gin.RouterGroup) {
 	g.Handle("GET", "/:key", middleware.RequiresPermission(scopes.ScopeSettingsEdit), getSetting)
 	g.Handle("PUT", "/:key", middleware.RequiresPermission(scopes.ScopeSettingsEdit), setSetting)
 	g.Handle("OPTIONS", "/:key", response.CreateOptions("GET", "PUT"))
+
+	g.Handle("POST", "/test/discord", middleware.RequiresPermission(scopes.ScopeSettingsEdit), sendTestDiscord)
+	g.Handle("OPTIONS", "/test/discord", response.CreateOptions("POST"))
 
 	g.Handle("POST", "/test/email", middleware.RequiresPermission(scopes.ScopeSettingsEdit), sendTestEmail)
 	g.Handle("OPTIONS", "/test/email", response.CreateOptions("POST"))
@@ -176,6 +181,29 @@ func sendTestEmail(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+func validateSetting(key, value string) error {
+	if key == config.NotifyDiscordWebhook.Key() && value != "" {
+		return servers.ValidateDiscordWebhook(value)
+	}
+	return nil
+}
+
+// @Summary Notification test
+// @Description Sends a test message to the configured Discord webhook
+// @Success 204 {object} nil
+// @Router /api/settings/test/discord [post]
+// @Security OAuth2Application[settings.edit]
+func sendTestDiscord(c *gin.Context) {
+	if config.NotifyDiscordWebhook.Value() == "" {
+		response.HandleError(c, errors.New("no Discord webhook is configured"), http.StatusBadRequest)
+		return
+	}
+	if response.HandleError(c, servers.SendDiscordNotification("✅ PufferPanel test notification."), http.StatusBadGateway) {
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
 var editableStringEntries = []config.StringEntry{
 	config.EmailDomain,
 	config.EmailFrom,
@@ -188,8 +216,10 @@ var editableStringEntries = []config.StringEntry{
 	config.DefaultTheme,
 	config.ThemeSettings,
 	config.MasterUrl,
+	config.NotifyDiscordWebhook,
 }
 var editableBoolEntries = []config.BoolEntry{
 	config.RegistrationEnabled,
+	config.NotifyOnStop,
 }
 var editableIntEntries = []config.IntEntry{}
