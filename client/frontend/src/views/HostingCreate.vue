@@ -56,8 +56,11 @@ const isStaticduomusic = computed(() => props.kind === 'staticduomusic')
 const isStorage = computed(() => props.kind === 'storage')
 const isGibbon = computed(() => props.kind === 'gibbon')
 const isSamba = computed(() => props.kind === 'samba')
+const isProxy = computed(() => props.kind === 'proxy')
+const proxyDomain = ref('')
+const proxyUpstream = ref('127.0.0.1:8080')
 const selectedNode = computed(() => nodes.value.find(node => node.value === nodeId.value))
-const templateKind = computed(() => (isBot.value ? (botLanguage.value === 'python' ? 'discordbot-python' : 'discordbot') : isDb.value ? engine.value : isJellyfin.value ? 'jellyfin' : isNodeJs.value ? 'nodejs' : isStaticduomusic.value ? 'staticduomusic' : isStorage.value ? (storageMode.value === 'nextcloud' ? 'storage-nextcloud' : 'storage-files') : isGibbon.value ? 'gibbon' : isSamba.value ? 'storage-samba' : 'web'))
+const templateKind = computed(() => (isBot.value ? (botLanguage.value === 'python' ? 'discordbot-python' : 'discordbot') : isDb.value ? engine.value : isJellyfin.value ? 'jellyfin' : isNodeJs.value ? 'nodejs' : isStaticduomusic.value ? 'staticduomusic' : isStorage.value ? (storageMode.value === 'nextcloud' ? 'storage-nextcloud' : 'storage-files') : isGibbon.value ? 'gibbon' : isSamba.value ? 'storage-samba' : isProxy.value ? 'proxy' : 'web'))
 const versions = computed(() => {
   const versionKey = isDb.value ? 'version' : isWeb.value ? 'php_version' : isNodeJs.value ? 'node_version' : ''
   return (template.value?.data?.[versionKey]?.options || []).map(o => o.value)
@@ -70,6 +73,7 @@ function errorMessage(failure) {
 }
 
 const canSubmit = computed(() =>
+  (!isProxy.value || (/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(proxyDomain.value.trim()) && /^[A-Za-z0-9._-]+:[0-9]{1,5}$/.test(proxyUpstream.value.trim()))) &&
   (!isNodeJs.value || repoUrl.value.trim() === '' || /^https:\/\/\S+$/.test(repoUrl.value.trim())) &&
   /^[\x20-\x7e]+$/.test(name.value.trim()) &&
   nodeId.value !== null &&
@@ -168,6 +172,9 @@ async function create() {
       if (data.root_password) data.root_password.value = rootPassword.value
     } else if (isWeb.value) {
       data.php_version.value = version.value
+    } else if (isProxy.value) {
+      data.proxy_domain.value = proxyDomain.value.trim()
+      data.proxy_upstream.value = proxyUpstream.value.trim()
     } else if (isNodeJs.value) {
       data.node_version.value = version.value
       data.start_script.value = entryFile.value
@@ -289,7 +296,7 @@ async function createGibbon(self) {
 
 <template>
   <div class="hosting-create">
-    <h1><icon name="server" /> {{ isBot ? 'Új Discord bot' : isDb ? 'Új adatbázis' : isJellyfin ? t('servers.services.jellyfin.create') : isNodeJs ? t('servers.services.nodejs.create') : isStaticduomusic ? t('servers.services.staticduomusic.create') : isStorage ? t('servers.services.storage.create') : isGibbon ? t('servers.services.gibbon.create') : isSamba ? t('servers.services.smb.create') : 'Új webtárhely' }}</h1>
+    <h1><icon name="server" /> {{ isBot ? 'Új Discord bot' : isDb ? 'Új adatbázis' : isJellyfin ? t('servers.services.jellyfin.create') : isNodeJs ? t('servers.services.nodejs.create') : isProxy ? t('servers.services.proxy.create') : isStaticduomusic ? t('servers.services.staticduomusic.create') : isStorage ? t('servers.services.storage.create') : isGibbon ? t('servers.services.gibbon.create') : isSamba ? t('servers.services.smb.create') : 'Új webtárhely' }}</h1>
     <loader v-if="loading || (!template && !loadError)" />
     <div v-else-if="loadError" class="error-state" role="alert">
       <p>{{ loadError }}</p>
@@ -325,6 +332,11 @@ async function createGibbon(self) {
         <select v-model="version"><option v-for="v in versions" :key="v" :value="v">{{ v }}</option></select>
       </label>
       <label v-if="isNodeJs">{{ t('servers.services.nodejs.entry') }}<select v-model="entryFile"><option v-for="o in template.data.start_script.options" :key="o.value" :value="o.value">{{ o.value }}</option></select></label>
+      <template v-if="isProxy">
+        <label>{{ t('servers.services.proxy.domain') }}<input v-model="proxyDomain" maxlength="253" placeholder="app.example.com" required></label>
+        <label>{{ t('servers.services.proxy.upstream') }}<input v-model="proxyUpstream" maxlength="260" required></label>
+        <p class="hint">{{ t('servers.services.proxy.createHint') }}</p>
+      </template>
       <template v-if="isNodeJs">
         <label>{{ t('servers.services.nodejs.repo') }}<input v-model="repoUrl" type="url" maxlength="300" placeholder="https://github.com/user/app.git"></label>
         <label>{{ t('servers.services.nodejs.branch') }}<input v-model="repoBranch" maxlength="100"></label>

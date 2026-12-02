@@ -122,6 +122,15 @@
       "create": "New HANGTÁR server",
       "createHint": "During server installation, the panel downloads the latest Staticduomusic main branch. Music and account data persist in the server's file area."
     },
+    "proxy": {
+      "title": "Domain + HTTPS",
+      "hint": "Caddy reverse proxy with automatic Let's Encrypt certificates for your domains.",
+      "empty": "No domains configured yet.",
+      "create": "New domain proxy",
+      "domain": "Domain",
+      "upstream": "Upstream (host:port)",
+      "createHint": "Point the domain's DNS record to this node and make sure ports 80 and 443 are free and reachable. Caddy then obtains and renews the HTTPS certificate automatically."
+    },
     "nodejs": {
       "title": "Node.js",
       "hint": "Node.js and Express apps in an isolated container, with a console, file manager and SFTP.",

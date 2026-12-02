@@ -21,10 +21,12 @@ const (
 	storageType     = "storage"
 	gibbonType      = "gibbon"
 	sambaType       = "samba"
+	proxyType       = "proxy"
 )
 
 func registerHosting(g *gin.RouterGroup) {
 	g.GET("/templates/:kind", middleware.RequiresPermission(scopes.ScopeServerCreate), getHostingTemplate)
+	g.GET("/templates/proxy", middleware.RequiresPermission(scopes.ScopeAdmin), getHostingTemplate)
 	g.GET("/templates/storage-samba", middleware.RequiresPermission(scopes.ScopeAdmin), getHostingTemplate)
 	g.OPTIONS("/templates/:kind", response.CreateOptions("GET"))
 }
@@ -65,6 +67,8 @@ func hostingTemplate(kind string) *pufferpanel.Server {
 		return storageFilesTemplate()
 	case "storage-nextcloud":
 		return nextcloudTemplate()
+	case "proxy":
+		return proxyTemplate()
 	case "storage-samba":
 		return sambaTemplate()
 	case "gibbon":
@@ -94,6 +98,48 @@ func hostingTemplate(kind string) *pufferpanel.Server {
 		return phpMyAdminTemplate()
 	}
 	return nil
+}
+
+// proxyStartScript builds the Caddyfile from validated environment variables, so no user text reaches the config unchecked.
+const proxyStartScript = `set -e
+echo "$PROXY_DOMAIN" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$' || { echo "Invalid domain"; exit 1; }
+echo "$PROXY_UPSTREAM" | grep -Eq '^[A-Za-z0-9._-]+:[0-9]{1,5}$' || { echo "Invalid upstream, use host:port"; exit 1; }
+printf '%s {\n\treverse_proxy %s\n}\n' "$PROXY_DOMAIN" "$PROXY_UPSTREAM" > /data/Caddyfile
+exec caddy run --config /data/Caddyfile --adapter caddyfile
+`
+
+// proxyTemplate runs Caddy on the host network so it can obtain Let's Encrypt certificates and reach services on the node.
+func proxyTemplate() *pufferpanel.Server {
+	docker := pufferpanel.MetadataType{Type: "docker", Metadata: map[string]interface{}{
+		"image":         "caddy:2-alpine",
+		"containerRoot": "/data",
+		"networkName":   "host",
+	}}
+	return &pufferpanel.Server{
+		Type:       pufferpanel.Type{Type: proxyType},
+		Identifier: "reverse-proxy",
+		Display:    "Domain + reverse proxy (HTTPS)",
+		Variables: map[string]pufferpanel.Variable{
+			"proxy_domain":   hostingVar("string", "", "Domain", "Domain that points to this node; HTTPS certificates are issued automatically.", true, true),
+			"proxy_upstream": hostingVar("string", "127.0.0.1:8080", "Upstream", "Service to forward to, as host:port.", true, true),
+		},
+		Environment:           docker,
+		SupportedEnvironments: []pufferpanel.MetadataType{docker},
+		Installation: []pufferpanel.ConditionalMetadataType{{
+			MetadataType: pufferpanel.MetadataType{Type: "writefile", Metadata: map[string]interface{}{"target": "start.sh", "text": proxyStartScript}},
+		}},
+		Execution: pufferpanel.Execution{
+			Command:          "sh /data/start.sh",
+			StopCode:         15,
+			WorkingDirectory: "/data",
+			EnvironmentVariables: map[string]string{
+				"PROXY_DOMAIN":    "${proxy_domain}",
+				"PROXY_UPSTREAM":  "${proxy_upstream}",
+				"XDG_DATA_HOME":   "/data/state",
+				"XDG_CONFIG_HOME": "/data/config",
+			},
+		},
+	}
 }
 
 func sambaTemplate() *pufferpanel.Server {

@@ -122,6 +122,15 @@
       "create": "Új HANGTÁR",
       "createHint": "A szerver telepítésekor a panel letölti a Staticduomusic legfrissebb main verzióját. A zenék és a fiókadatok a szerver fájlterületén maradnak."
     },
+    "proxy": {
+      "title": "Domain + HTTPS",
+      "hint": "Caddy reverse proxy automatikus Let's Encrypt tanúsítványokkal a domainjeidhez.",
+      "empty": "Még nincs beállított domain.",
+      "create": "Új domain proxy",
+      "domain": "Domain",
+      "upstream": "Cél (host:port)",
+      "createHint": "Állítsd a domain DNS-rekordját erre a node-ra, és győződj meg róla, hogy a 80-as és 443-as port szabad és elérhető. A Caddy ezután automatikusan beszerzi és megújítja a HTTPS tanúsítványt."
+    },
     "nodejs": {
       "title": "Node.js",
       "hint": "Node.js és Express alkalmazások elkülönített konténerben, konzollal, fájlkezelővel és SFTP-vel.",

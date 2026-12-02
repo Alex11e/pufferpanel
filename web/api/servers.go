@@ -550,7 +550,7 @@ func createServer(c *gin.Context) {
 		c.JSON(http.StatusPaymentRequired, gin.H{"error": gin.H{"msg": "a paid billing package is required to create a server"}})
 		return
 	}
-	if postBody.Type.Type == sambaType && !admin {
+	if (postBody.Type.Type == sambaType || postBody.Type.Type == proxyType) && !admin {
 		c.AbortWithStatus(http.StatusForbidden)
 		return
 	}

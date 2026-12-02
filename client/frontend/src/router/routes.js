@@ -197,6 +197,19 @@ export default (api) => [
     props: { kind: 'gibbon' }
   },
   {
+    path: '/proxy',
+    component: () => import('@/views/VpsList.vue'),
+    name: 'ProxyList',
+    props: { type: 'proxy', titleKey: 'servers.services.proxy.title', hintKey: 'servers.services.proxy.hint', createRoute: 'ProxyCreate', emptyKey: 'servers.services.proxy.empty' },
+    meta: { tkey: 'servers.services.proxy.title', permission: 'admin', icon: 'server' }
+  },
+  {
+    path: '/proxy/new',
+    component: () => import('@/views/HostingCreate.vue'),
+    name: 'ProxyCreate',
+    props: { kind: 'proxy' }
+  },
+  {
     path: '/storage/smb',
     component: () => import('@/views/VpsList.vue'),
     name: 'SambaStorageList',
