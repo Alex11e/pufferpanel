@@ -25,6 +25,7 @@
   "Add": "Add",
   "Apply": "Apply",
   "Confirm": "Confirm",
+  "SkipAnimation": "Skip animation",
   "Condition": "Condition",
   "Discard": "Discard",
   "ConfirmLeave": "You have unsaved changes, do you want to discard these changes and leave this page?",

@@ -1,11 +1,12 @@
 <script setup>
-import { ref, inject, onMounted } from 'vue'
+import { ref, inject, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { updateLocale, locales } from '@/plugins/i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Dropdown from '@/components/ui/Dropdown.vue'
 import Icon from '@/components/ui/Icon.vue'
 import Loader from '@/components/ui/Loader.vue'
+import { getMotion, setMotion } from '@/plugins/motion'
 import ThemeSetting from '@/components/ui/ThemeSetting.vue'
 
 const { t, locale } = useI18n()
@@ -18,6 +19,13 @@ const themeReady = ref(false)
 const theme = ref(themeApi.getActiveTheme())
 const themeSettings = ref({})
 const selectedLocale = ref(locale.value)
+const motion = ref(getMotion())
+watch(motion, mode => setMotion(mode))
+const motionOptions = [
+  { value: 'full', label: t('users.MotionFull') },
+  { value: 'fast', label: t('users.MotionFast') },
+  { value: 'off', label: t('users.MotionOff') }
+]
 
 onMounted(async () => {
   loading.value = true
@@ -59,6 +67,7 @@ async function savePreferences() {
     if (locale.value !== selectedLocale.value) {
       await updateLocale(selectedLocale.value)
     }
+    setMotion(motion.value)
     await themeApi.setTheme(theme.value, settings)
     toast.success(t('users.PreferencesUpdated'))
   } catch (error) {
@@ -91,6 +100,7 @@ function updateThemeSetting(name, newSetting) {
     </dropdown>
     <dropdown v-model="theme" :options="$theme.getThemes()" :label="t('common.theme.Theme')" @change="themeChanged()" />
     <theme-setting v-for="(setting, name) in themeSettings" :key="name" :model-value="setting" @update:modelValue="updateThemeSetting(name, $event)" />
+    <dropdown v-model="motion" :options="motionOptions" :label="t('users.Animations')" :hint="t('users.AnimationsHint')" />
     <btn color="primary" :disabled="saving || !themeReady" @click="savePreferences()"><icon name="save" />{{ t('users.SavePreferences') }}</btn>
   </div>
 </template>

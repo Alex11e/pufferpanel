@@ -2,6 +2,7 @@
 import { ref, inject, watch, onMounted, onUnmounted, onUpdated } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { getMotion } from '@/plugins/motion'
 import Btn from '@/components/ui/Btn.vue'
 import Hotkeys from '@/components/ui/Hotkeys.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -27,7 +28,15 @@ const showHotkeys = ref(false)
 const confirmOpen = ref(false)
 const confirm = ref({})
 const announcements = ref([])
+const showSplash = ref(getMotion() !== 'off' && !sessionStorage.getItem('ui.splashSeen'))
 let lastWidth = window.innerWidth
+
+function skipSplash() {
+  sessionStorage.setItem('ui.splashSeen', 'true')
+  showSplash.value = false
+}
+
+if (showSplash.value) setTimeout(skipSplash, getMotion() === 'fast' ? 700 : 1800)
 let reauthTimer = null
 let announcementTimer = null
 let announcementsLoading = false
@@ -282,6 +291,12 @@ function handleConfirm(title, ok, cancel) {
 
 <template>
   <div id="root" v-hotkey="['?', 'Shift+?']" :class="themeClasses" @hotkey="showHotkeys = !showHotkeys">
+    <transition name="splash">
+      <div v-if="showSplash" class="intro-splash" role="presentation">
+        <div class="splash-logo">PufferPanel</div>
+        <button type="button" class="splash-skip" @click="skipSplash">{{ t('common.SkipAnimation') }}</button>
+      </div>
+    </transition>
     <topbar :class="allowSidebar ? 'sidebar-exists' : ''" :user="user" @toggleSidebar="sidebarClosed = !sidebarClosed" />
     <sidebar v-if="allowSidebar" :closed="sidebarClosed" :right="!ltr" />
     <main class="main" @click="maybeCloseSidebar()">
@@ -289,7 +304,11 @@ function handleConfirm(title, ok, cancel) {
         <div><strong>{{ announcement.title }}</strong><span>{{ announcement.message }}</span></div>
         <btn variant="icon" tooltip="Bezárás" @click="dismissAnnouncement(announcement)"><icon name="close" /></btn>
       </div>
-      <router-view />
+      <router-view v-slot="{ Component }">
+        <transition name="page" mode="out-in">
+          <component :is="Component" />
+        </transition>
+      </router-view>
     </main>
     <overlay v-model="showError" :title="t('common.ErrorDetails')" closable>
       <!-- eslint-disable-next-line vue/no-v-html -->
@@ -317,6 +336,7 @@ function handleConfirm(title, ok, cancel) {
 
 <style lang="scss">
 @use './themes/default/modern';
+@use './themes/default/motion';
 
 .panel-announcement { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin:0 0 16px; padding:13px 16px; border-left:4px solid var(--color-primary); border-radius:7px; background:var(--color-background-secondary); }
 .panel-announcement strong, .panel-announcement span { display:block; }

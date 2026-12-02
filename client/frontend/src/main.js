@@ -12,6 +12,9 @@ import userSettings from '@/plugins/userSettings'
 import validators from '@/plugins/validators'
 import makeRouter from '@/router'
 import App from "@/App.vue"
+import { applyMotion } from '@/plugins/motion'
+
+applyMotion()
 
 const checkEnv = !!import.meta.env.VITE_CHECK_ENV
 if (/app\.github\.dev/.test(window.location.host) && checkEnv) {
