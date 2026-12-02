@@ -81,9 +81,9 @@ export default (api) => [
     path: '/hosting/web',
     component: () => import('@/views/VpsList.vue'),
     name: 'WebHostingList',
-    props: { type: 'webhosting', title: 'Webtárhely', hint: 'PHP + Apache tárhelyek saját fájlkezelővel és SFTP-vel.', createRoute: 'WebHostingCreate', empty: 'Még nincs webtárhely.' },
+    props: { type: 'webhosting', title: 'WebtĂˇrhely', hint: 'PHP + Apache tĂˇrhelyek sajĂˇt fĂˇjlkezelĹ‘vel Ă©s SFTP-vel.', createRoute: 'WebHostingCreate', empty: 'MĂ©g nincs webtĂˇrhely.' },
     meta: {
-      tkey: 'Webtárhely',
+      tkey: 'WebtĂˇrhely',
       permission: true,
       icon: 'server',
       hotkey: 'g w'
@@ -99,9 +99,9 @@ export default (api) => [
     path: '/hosting/db',
     component: () => import('@/views/VpsList.vue'),
     name: 'DbHostingList',
-    props: { type: 'dbhosting', title: 'Adatbázisok', hint: 'MariaDB és PostgreSQL adatbázis-szerverek.', createRoute: 'DbHostingCreate', empty: 'Még nincs adatbázis.' },
+    props: { type: 'dbhosting', title: 'AdatbĂˇzisok', hint: 'MariaDB Ă©s PostgreSQL adatbĂˇzis-szerverek.', createRoute: 'DbHostingCreate', empty: 'MĂ©g nincs adatbĂˇzis.' },
     meta: {
-      tkey: 'Adatbázisok',
+      tkey: 'AdatbĂˇzisok',
       permission: true,
       icon: 'server',
       hotkey: 'g b'
@@ -117,7 +117,7 @@ export default (api) => [
     path: '/hosting/discord-bot',
     component: () => import('@/views/VpsList.vue'),
     name: 'DiscordBotList',
-    props: { type: 'discordbot', title: 'Discord bot', hint: 'Discord botok Node.js vagy Python futtatókörnyezettel.', createRoute: 'DiscordBotCreate', empty: 'Még nincs Discord bot.' },
+    props: { type: 'discordbot', title: 'Discord bot', hint: 'Discord botok Node.js vagy Python futtatĂłkĂ¶rnyezettel.', createRoute: 'DiscordBotCreate', empty: 'MĂ©g nincs Discord bot.' },
     meta: {
       tkey: 'Discord bot',
       permission: true,
@@ -156,6 +156,19 @@ export default (api) => [
     component: () => import('@/views/HostingCreate.vue'),
     name: 'StaticduomusicCreate',
     props: { kind: 'staticduomusic' }
+  },
+  {
+    path: '/nodejs',
+    component: () => import('@/views/VpsList.vue'),
+    name: 'NodeJsList',
+    props: { type: 'nodejs', titleKey: 'servers.services.nodejs.title', hintKey: 'servers.services.nodejs.hint', createRoute: 'NodeJsCreate', emptyKey: 'servers.services.nodejs.empty' },
+    meta: { tkey: 'servers.services.nodejs.title', permission: true, icon: 'server', hotkey: 'g x' }
+  },
+  {
+    path: '/nodejs/new',
+    component: () => import('@/views/HostingCreate.vue'),
+    name: 'NodeJsCreate',
+    props: { kind: 'nodejs' }
   },
   {
     path: '/storage',
@@ -201,7 +214,7 @@ export default (api) => [
     component: () => import('@/views/Dashboard.vue'),
     name: 'Dashboard',
     meta: {
-      tkey: 'Kezdőlap',
+      tkey: 'KezdĹ‘lap',
       permission: true,
       icon: 'home',
       hotkey: 'g d'
@@ -212,7 +225,7 @@ export default (api) => [
     component: () => import('@/views/AdminDashboard.vue'),
     name: 'AdminDashboard',
     meta: {
-      tkey: 'Admin központ',
+      tkey: 'Admin kĂ¶zpont',
       permission: 'admin',
       icon: 'admin',
       hotkey: 'g a'
@@ -223,7 +236,7 @@ export default (api) => [
     component: () => import('@/views/SocialLogin.vue'),
     name: 'SocialLoginAdmin',
     meta: {
-      tkey: 'Külső bejelentkezések',
+      tkey: 'KĂĽlsĹ‘ bejelentkezĂ©sek',
       permission: 'admin',
       icon: 'account'
     }
@@ -253,7 +266,7 @@ export default (api) => [
     component: () => import('@/views/SupportTickets.vue'),
     name: 'SupportTickets',
     meta: {
-      tkey: 'Támogatás',
+      tkey: 'TĂˇmogatĂˇs',
       permission: true,
       icon: 'help',
       hotkey: 'g h'

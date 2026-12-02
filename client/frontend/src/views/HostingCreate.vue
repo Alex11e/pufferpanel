@@ -48,14 +48,16 @@ const isDb = computed(() => props.kind === 'db')
 const isBot = computed(() => props.kind === 'discordbot')
 const isWeb = computed(() => props.kind === 'web')
 const isJellyfin = computed(() => props.kind === 'jellyfin')
+const isNodeJs = computed(() => props.kind === 'nodejs')
+const entryFile = ref('index.js')
 const isStaticduomusic = computed(() => props.kind === 'staticduomusic')
 const isStorage = computed(() => props.kind === 'storage')
 const isGibbon = computed(() => props.kind === 'gibbon')
 const isSamba = computed(() => props.kind === 'samba')
 const selectedNode = computed(() => nodes.value.find(node => node.value === nodeId.value))
-const templateKind = computed(() => (isBot.value ? (botLanguage.value === 'python' ? 'discordbot-python' : 'discordbot') : isDb.value ? engine.value : isJellyfin.value ? 'jellyfin' : isStaticduomusic.value ? 'staticduomusic' : isStorage.value ? (storageMode.value === 'nextcloud' ? 'storage-nextcloud' : 'storage-files') : isGibbon.value ? 'gibbon' : isSamba.value ? 'storage-samba' : 'web'))
+const templateKind = computed(() => (isBot.value ? (botLanguage.value === 'python' ? 'discordbot-python' : 'discordbot') : isDb.value ? engine.value : isJellyfin.value ? 'jellyfin' : isNodeJs.value ? 'nodejs' : isStaticduomusic.value ? 'staticduomusic' : isStorage.value ? (storageMode.value === 'nextcloud' ? 'storage-nextcloud' : 'storage-files') : isGibbon.value ? 'gibbon' : isSamba.value ? 'storage-samba' : 'web'))
 const versions = computed(() => {
-  const versionKey = isDb.value ? 'version' : isWeb.value ? 'php_version' : ''
+  const versionKey = isDb.value ? 'version' : isWeb.value ? 'php_version' : isNodeJs.value ? 'node_version' : ''
   return (template.value?.data?.[versionKey]?.options || []).map(o => o.value)
 })
 const identifier = /^[A-Za-z0-9_]{1,32}$/
@@ -90,7 +92,7 @@ async function loadTemplate() {
   loadError.value = ''
   try {
     template.value = (await api.get(`/api/hosting/templates/${templateKind.value}`)).data
-    if (!isPma.value && !isBot.value && (isDb.value || isWeb.value)) version.value = template.value.data[isDb.value ? 'version' : 'php_version'].value
+    if (!isPma.value && !isBot.value && (isDb.value || isWeb.value || isNodeJs.value)) version.value = template.value.data[isDb.value ? 'version' : isNodeJs.value ? 'node_version' : 'php_version'].value
   } catch (failure) {
     loadError.value = errorMessage(failure)
   }
@@ -163,6 +165,9 @@ async function create() {
       if (data.root_password) data.root_password.value = rootPassword.value
     } else if (isWeb.value) {
       data.php_version.value = version.value
+    } else if (isNodeJs.value) {
+      data.node_version.value = version.value
+      data.start_script.value = entryFile.value
     }
 
     const environment = JSON.parse(JSON.stringify(template.value.environment))
@@ -279,7 +284,7 @@ async function createGibbon(self) {
 
 <template>
   <div class="hosting-create">
-    <h1><icon name="server" /> {{ isBot ? 'Új Discord bot' : isDb ? 'Új adatbázis' : isJellyfin ? t('servers.services.jellyfin.create') : isStaticduomusic ? t('servers.services.staticduomusic.create') : isStorage ? t('servers.services.storage.create') : isGibbon ? t('servers.services.gibbon.create') : isSamba ? t('servers.services.smb.create') : 'Új webtárhely' }}</h1>
+    <h1><icon name="server" /> {{ isBot ? 'Új Discord bot' : isDb ? 'Új adatbázis' : isJellyfin ? t('servers.services.jellyfin.create') : isNodeJs ? t('servers.services.nodejs.create') : isStaticduomusic ? t('servers.services.staticduomusic.create') : isStorage ? t('servers.services.storage.create') : isGibbon ? t('servers.services.gibbon.create') : isSamba ? t('servers.services.smb.create') : 'Új webtárhely' }}</h1>
     <loader v-if="loading || (!template && !loadError)" />
     <div v-else-if="loadError" class="error-state" role="alert">
       <p>{{ loadError }}</p>
@@ -311,9 +316,11 @@ async function createGibbon(self) {
         <label>{{ t('servers.services.smb.username') }}<input value="puffer" disabled></label>
         <label>{{ t('servers.services.smb.password') }}<input v-model="smbPassword" type="password" minlength="12" autocomplete="new-password" required></label>
       </template>
-      <label v-if="!isPma && !isBot && (isDb || isWeb)">{{ isDb ? 'Verzió' : 'PHP verzió' }}
+      <label v-if="!isPma && !isBot && (isDb || isWeb || isNodeJs)">{{ isDb ? 'Verzió' : isNodeJs ? 'Node.js verzió' : 'PHP verzió' }}
         <select v-model="version"><option v-for="v in versions" :key="v" :value="v">{{ v }}</option></select>
       </label>
+      <label v-if="isNodeJs">{{ t('servers.services.nodejs.entry') }}<select v-model="entryFile"><option v-for="o in template.data.start_script.options" :key="o.value" :value="o.value">{{ o.value }}</option></select></label>
+      <p v-if="isNodeJs" class="hint">{{ t('servers.services.nodejs.createHint') }}</p>
       <p v-if="isJellyfin" class="hint">{{ t('servers.services.jellyfin.createHint') }}</p>
       <p v-if="isStaticduomusic" class="hint">{{ t('servers.services.staticduomusic.createHint') }}</p>
       <p v-if="isStorage && storageMode === 'files'" class="hint">{{ t('servers.services.storage.filesHint') }}</p>

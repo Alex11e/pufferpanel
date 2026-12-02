@@ -17,6 +17,7 @@ const (
 	discordBotType  = "discordbot"
 	jellyfinType    = "jellyfin"
 	staticMusicType = "staticduomusic"
+	nodeJSType      = "nodejs"
 	storageType     = "storage"
 	gibbonType      = "gibbon"
 	sambaType       = "samba"
@@ -58,6 +59,8 @@ func hostingTemplate(kind string) *pufferpanel.Server {
 		return jellyfinTemplate()
 	case "staticduomusic":
 		return staticduomusicTemplate()
+	case "nodejs":
+		return nodeJSTemplate()
 	case "storage-files":
 		return storageFilesTemplate()
 	case "storage-nextcloud":
@@ -160,6 +163,70 @@ func staticduomusicTemplate() *pufferpanel.Server {
 			EnvironmentVariables: map[string]string{
 				"HOST": "0.0.0.0",
 				"PORT": "4000",
+			},
+		},
+	}
+}
+
+const nodeAppPackageJSON = "{\n  \"name\": \"pufferpanel-nodejs-app\",\n  \"version\": \"1.0.0\",\n  \"private\": true,\n  \"main\": \"index.js\",\n  \"scripts\": { \"start\": \"node index.js\" },\n  \"dependencies\": { \"express\": \"^4.21.2\", \"helmet\": \"^8.0.0\", \"morgan\": \"^1.10.1\" }\n}\n"
+
+const nodeAppIndex = `const express = require('express');
+const helmet = require('helmet');
+const morgan = require('morgan');
+
+const app = express();
+const port = Number(process.env.PORT) || 3000;
+
+app.disable('x-powered-by');
+app.use(helmet());
+app.use(morgan('combined'));
+app.use(express.json());
+app.use(express.static('public'));
+
+app.get('/', (req, res) => {
+  res.send('<h1>Your Node.js app is running</h1><p>Edit index.js with the file manager or SFTP.</p>');
+});
+
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', uptime: process.uptime() });
+});
+
+const server = app.listen(port, '0.0.0.0', () => {
+  console.log('Express listening on port ' + port);
+});
+
+process.on('SIGTERM', () => server.close(() => process.exit(0)));
+`
+
+// nodeJSTemplate runs any Node.js app; npm install on every start picks up dependencies of uploaded projects.
+func nodeJSTemplate() *pufferpanel.Server {
+	docker := hostingDocker("node:${node_version}-alpine", "/app", 3000)
+	write := func(target, text string) pufferpanel.ConditionalMetadataType {
+		return pufferpanel.ConditionalMetadataType{MetadataType: pufferpanel.MetadataType{Type: "writefile", Metadata: map[string]interface{}{"target": target, "text": text}}}
+	}
+	return &pufferpanel.Server{
+		Type:       pufferpanel.Type{Type: nodeJSType},
+		Identifier: "nodejs",
+		Display:    "Node.js (Express)",
+		Variables: map[string]pufferpanel.Variable{
+			"ip":           hostingVar("string", "0.0.0.0", "IP", "Address the app listens on.", true, false),
+			"port":         hostingVar("integer", 0, "Port", "Public port of the app (allocated automatically).", true, false),
+			"node_version": hostingOption("22", "Node.js version", "Applied the next time the app starts.", "24", "22", "20"),
+			"start_script": hostingOption("index.js", "Entry file", "File started with node.", "index.js", "server.js", "app.js", "src/index.js"),
+		},
+		Environment:           docker,
+		SupportedEnvironments: []pufferpanel.MetadataType{docker},
+		Installation: []pufferpanel.ConditionalMetadataType{
+			write("package.json", nodeAppPackageJSON),
+			write("index.js", nodeAppIndex),
+		},
+		Execution: pufferpanel.Execution{
+			Command:          `sh -c "npm install --omit=dev --no-audit --no-fund && node ${start_script}"`,
+			StopCode:         15,
+			WorkingDirectory: "/app",
+			EnvironmentVariables: map[string]string{
+				"PORT":     "3000",
+				"NODE_ENV": "production",
 			},
 		},
 	}

@@ -122,6 +122,14 @@
       "create": "Új HANGTÁR",
       "createHint": "A szerver telepítésekor a panel letölti a Staticduomusic legfrissebb main verzióját. A zenék és a fiókadatok a szerver fájlterületén maradnak."
     },
+    "nodejs": {
+      "title": "Node.js",
+      "hint": "Node.js és Express alkalmazások elkülönített konténerben, konzollal, fájlkezelővel és SFTP-vel.",
+      "empty": "Még nincs Node.js alkalmazás.",
+      "create": "Új Node.js alkalmazás",
+      "entry": "Belépési fájl",
+      "createHint": "Létrejön egy induló Express alkalmazás (Express, Helmet, Morgan). Saját projektedet a Fájlok vagy SFTP felületen töltheted fel; a függőségeket az npm minden indításkor telepíti. Az alkalmazásnak a PORT környezeti változón (3000) kell hallgatnia."
+    },
     "storage": {
       "title": "Tárhely",
       "hint": "Tartós fájltár SFTP-n és a panel fájlkezelőjén keresztül, vagy Nextcloud webes felülettel.",

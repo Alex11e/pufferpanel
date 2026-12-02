@@ -122,6 +122,14 @@
       "create": "New HANGTÁR server",
       "createHint": "During server installation, the panel downloads the latest Staticduomusic main branch. Music and account data persist in the server's file area."
     },
+    "nodejs": {
+      "title": "Node.js",
+      "hint": "Node.js and Express apps in an isolated container, with a console, file manager and SFTP.",
+      "empty": "No Node.js apps yet.",
+      "create": "New Node.js app",
+      "entry": "Entry file",
+      "createHint": "A starter Express app (Express, Helmet, Morgan) is created. Upload your own project with the file manager or SFTP; dependencies are installed with npm on every start. The app must listen on the PORT environment variable (3000)."
+    },
     "storage": {
       "title": "Storage",
       "hint": "Persistent files accessible through SFTP and the panel file manager, or through a Nextcloud web interface.",
