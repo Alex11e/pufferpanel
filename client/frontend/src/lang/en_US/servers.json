@@ -178,6 +178,11 @@
   "AllTags": "All tags",
   "ToggleFavorite": "Toggle favorite",
   "RecentActivity": "Recent activity",
+  "ConsoleFilter": "Filter output",
+  "ConsoleCopy": "Copy output",
+  "ConsoleCopied": "Copied",
+  "ConsoleCopyFailed": "Copying is not allowed by the browser.",
+  "ConsoleDownload": "Download log",
   "ClearCommandHistory": "Clear command history",
   "activity": {
     "server.create": "created a server",

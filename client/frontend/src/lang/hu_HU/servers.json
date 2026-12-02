@@ -178,6 +178,11 @@
   "AllTags": "Minden címke",
   "ToggleFavorite": "Kedvenc ki- vagy bekapcsolása",
   "RecentActivity": "Legutóbbi aktivitások",
+  "ConsoleFilter": "Kimenet szűrése",
+  "ConsoleCopy": "Kimenet másolása",
+  "ConsoleCopied": "Másolva",
+  "ConsoleCopyFailed": "A böngésző nem engedi a másolást.",
+  "ConsoleDownload": "Napló letöltése",
   "ClearCommandHistory": "Parancselőzmények törlése",
   "activity": {
     "server.create": "szervert hozott létre",

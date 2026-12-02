@@ -386,7 +386,7 @@
   border: 1px solid var(--shell-border);
   border-radius: 5px;
 }
-
+  
 /* Modern polish layer: soft glass surfaces, gradients, rounded shapes, depth */
 #root {
   --shell-radius: 14px;
@@ -744,6 +744,22 @@
 #root.mode-dark-highcontrast .overlay-backdrop {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+#root .console-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+#root .console-tools .input-field-wrapper {
+  flex: 1;
+  max-width: 360px;
+}
+
+#root .console [hidden] {
+  display: none;
 }
 
 @keyframes dialog-pop {

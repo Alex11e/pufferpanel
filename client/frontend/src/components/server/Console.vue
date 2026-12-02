@@ -112,6 +112,40 @@ function onWorkerMessage(e) {
   } else {
     console.value.append(...newElems)
   }
+  if (filter.value) applyFilter()
+}
+
+const filter = ref('')
+const copied = ref(false)
+
+function consoleText() {
+  return Array.from(console.value?.children || []).map(el => el.textContent).join('\n')
+}
+
+function applyFilter() {
+  const query = filter.value.trim().toLowerCase()
+  for (const el of console.value?.children || []) {
+    el.hidden = query !== '' && !el.textContent.toLowerCase().includes(query)
+  }
+}
+
+function downloadConsole() {
+  const url = URL.createObjectURL(new Blob([consoleText()], { type: 'text/plain' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `console-${props.server.id}.log`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+async function copyConsole() {
+  try {
+    await navigator.clipboard.writeText(consoleText())
+    copied.value = true
+    setTimeout(() => { copied.value = false }, 1500)
+  } catch {
+    commandError.value = t('servers.ConsoleCopyFailed')
+  }
 }
 
 function clearConsole() {
@@ -199,7 +233,12 @@ function nextCommand() {
       <btn @click="loadConsole">{{ t('servers.Retry') }}</btn>
     </div>
     <div v-if="commandError" class="alert error" role="alert">{{ commandError }}</div>
-    <icon v-if="server.hasScope('server.console')" v-hotkey="'c x'" name="clear-console" @click="clearConsole()" />
+    <div v-if="server.hasScope('server.console')" class="console-tools">
+      <icon v-hotkey="'c x'" name="clear-console" @click="clearConsole()" />
+      <text-field v-model="filter" :label="t('servers.ConsoleFilter')" @input="applyFilter()" @keyup="applyFilter()" />
+      <btn variant="icon" :tooltip="copied ? t('servers.ConsoleCopied') : t('servers.ConsoleCopy')" @click="copyConsole()"><icon name="content-copy" /></btn>
+      <btn variant="icon" :tooltip="t('servers.ConsoleDownload')" @click="downloadConsole()"><icon name="download" /></btn>
+    </div>
     <div v-if="server.hasScope('server.console')" dir="ltr" class="console-wrapper">
       <div ref="console" class="console" />
     </div>
