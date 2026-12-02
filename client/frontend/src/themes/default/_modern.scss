@@ -537,6 +537,220 @@
   background: #000;
 }
 
+/* Page layer: shared look for every view (lists, tabs, dialogs, console, files, forms) */
+#root .tabs .tab-buttons {
+  gap: 4px;
+  padding: 5px;
+  background: color-mix(in srgb, var(--shell-muted) 11%, var(--shell-surface));
+  border: 1px solid var(--shell-border);
+  border-radius: 14px;
+}
+
+#root .tabs .tab-button {
+  flex-grow: 0;
+  flex-basis: auto;
+  min-width: 92px;
+  padding: 9px 16px;
+  color: var(--shell-muted);
+  font-size: 0.95rem;
+  font-weight: 650;
+  border: 0;
+  border-radius: 10px;
+  transition: background-color calc(160ms * var(--motion)) ease, color calc(160ms * var(--motion)) ease, box-shadow calc(160ms * var(--motion)) ease;
+}
+
+#root .tabs .tab-button:hover {
+  color: var(--shell-ink);
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+#root .tabs .tab-button.active {
+  color: var(--shell-ink);
+  background: var(--shell-surface);
+  box-shadow: var(--shell-shadow), inset 0 -2px 0 var(--primary);
+}
+
+#root .tabs .tab.active {
+  animation: panel-enter calc(240ms * var(--motion)) ease-out both;
+}
+
+#root .overlay-backdrop {
+  background: rgb(8 14 12 / 52%);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+#root .overlay-backdrop .overlay {
+  color: var(--shell-ink);
+  background: var(--shell-surface);
+  border: 1px solid var(--shell-border);
+  border-radius: 18px;
+  box-shadow: 0 30px 80px rgb(0 0 0 / 35%);
+  animation: dialog-pop calc(220ms * var(--motion)) cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+#root .main .list-item,
+#root .main .template,
+#root .main .user,
+#root .main .file-list .file {
+  background: var(--shell-surface);
+  border: 1px solid var(--shell-border);
+  border-radius: 12px;
+  transition: transform calc(160ms * var(--motion)) ease, box-shadow calc(160ms * var(--motion)) ease, border-color calc(160ms * var(--motion)) ease, background-color calc(160ms * var(--motion)) ease;
+}
+
+#root .main .list-item:hover,
+#root .main .template:hover,
+#root .main .user:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--shell-border));
+  box-shadow: var(--shell-shadow);
+  transform: translateY(-2px);
+}
+
+#root .main .file-list .file:hover {
+  background: color-mix(in srgb, var(--primary) 10%, var(--shell-surface));
+}
+
+#root .main .list > *,
+#root .main .vps-list > *,
+#root .main .serverlist .list-item {
+  animation: panel-enter calc(260ms * var(--motion)) ease-out both;
+}
+
+#root .main .list > :nth-child(2),
+#root .main .vps-list > :nth-child(2) { animation-delay: calc(40ms * var(--motion)); }
+#root .main .list > :nth-child(3),
+#root .main .vps-list > :nth-child(3) { animation-delay: calc(80ms * var(--motion)); }
+#root .main .list > :nth-child(4),
+#root .main .vps-list > :nth-child(4) { animation-delay: calc(120ms * var(--motion)); }
+#root .main .list > :nth-child(n + 5),
+#root .main .vps-list > :nth-child(n + 5) { animation-delay: calc(160ms * var(--motion)); }
+
+#root .status {
+  border-radius: 999px;
+  font-weight: 650;
+}
+
+#root .server-header {
+  padding: 14px 18px;
+  background: linear-gradient(135deg, var(--shell-surface), color-mix(in srgb, var(--primary) 10%, var(--shell-surface)));
+  border: 1px solid var(--shell-border);
+  border-radius: var(--shell-radius);
+  box-shadow: var(--shell-shadow);
+}
+
+#root .server-controls .button {
+  border-radius: 12px;
+}
+
+#root .console-wrapper,
+#root #console > div:not(.alert) {
+  border-radius: 14px;
+  box-shadow: var(--shell-shadow);
+}
+
+#root .console-wrapper {
+  border: 1px solid var(--shell-border);
+  overflow: hidden;
+}
+
+#root .file-manager,
+#root .backup-manager,
+#root .database-manager,
+#root .plugin-manager,
+#root .activity-log,
+#root .network,
+#root #sftp,
+#root #users {
+  border-radius: var(--shell-radius);
+}
+
+#root .alert {
+  border-radius: 12px;
+  box-shadow: var(--shell-shadow);
+}
+
+#root .settings,
+#root .userview,
+#root .nodeview,
+#root .hosting-create,
+#root .accountdetails,
+#root .changepassword,
+#root .preferences,
+#root .mfa,
+#root .social-connections,
+#root .paymenter,
+#root .support {
+  border-radius: var(--shell-radius);
+}
+
+#root .hosting-create form,
+#root .settings form,
+#root .changepassword form,
+#root .accountdetails form,
+#root .nodecreate form,
+#root .usercreate form,
+#root .vps-create form {
+  padding: 22px;
+  background: var(--shell-surface);
+  border: 1px solid var(--shell-border);
+  border-radius: 16px;
+  box-shadow: var(--shell-shadow);
+}
+
+#root .dropdown,
+#root .context-menu,
+#root .suggestions.open {
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 22%);
+}
+
+#root .global-search input {
+  border-radius: 999px;
+}
+
+#root table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border: 1px solid var(--shell-border);
+  border-radius: 12px;
+}
+
+#root th {
+  color: var(--shell-muted);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--shell-muted) 9%, var(--shell-surface));
+}
+
+#root th,
+#root td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--shell-border);
+}
+
+#root tr:last-child td {
+  border-bottom: 0;
+}
+
+#root .loader {
+  filter: drop-shadow(0 0 8px var(--shell-glow));
+}
+
+#root.mode-dark-highcontrast .tabs .tab-buttons,
+#root.mode-dark-highcontrast .overlay-backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@keyframes dialog-pop {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 @keyframes panel-enter {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
