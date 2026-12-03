@@ -11,8 +11,13 @@ if [[ "$(uname -s)" != Linux ]]; then
   exit 1
 fi
 
-if [[ "$INSTALL_DIR" == *[[:space:]]* || "$INSTALL_DIR" == *'"'* ]]; then
-  echo "A node telepítési útvonala nem tartalmazhat szóközt vagy idézőjelet." >&2
+if [[ "$INSTALL_DIR" != /* || "$INSTALL_DIR" == *[[:space:]]* || "$INSTALL_DIR" == *'"'* ]]; then
+  echo "A node telepítési útvonala legyen abszolút, és ne tartalmazzon szóközt vagy idézőjelet." >&2
+  exit 1
+fi
+
+if [[ "$NODE_IMAGE" == *[[:space:]]* || "$NODE_IMAGE" == *'"'* ]]; then
+  echo "Érvénytelen node image név: $NODE_IMAGE" >&2
   exit 1
 fi
 
