@@ -55,6 +55,18 @@ manage_backup() {
   fi
 }
 
+manage_node() {
+  if [ "$(uname -s)" != Linux ]; then
+    echo "A külön Docker-node telepítő jelenleg csak Linuxon támogatott." >&2
+    return 1
+  fi
+  if [ ! -f "$ROOT/install-node.sh" ]; then
+    echo "A node telepítője nem található: $ROOT/install-node.sh" >&2
+    return 1
+  fi
+  bash "$ROOT/install-node.sh"
+}
+
 create_user() {
   if ! docker inspect -f '{{.State.Running}}' pufferpanel 2>/dev/null | grep -qx true; then echo "A PufferPanel konténer nem fut. Előbb válaszd a 2-es telepítés/frissítés opciót." >&2; return 1; fi
   ask_yes_no "Létrehozol most egy PufferPanel felhasználót?" || return 0
@@ -89,9 +101,10 @@ echo "3) Felhasználó létrehozása"
 echo "4) Paymenter telepítése, frissítése vagy eltávolítása (Linux)"
 echo "5) Helyi titkosított panelmentés (Linux)"
 echo "6) Panel visszaállítása helyi mentésből (Linux)"
+echo "7) Külön Docker-node telepítése (Linux)"
 printf 'Választás: ' >&2
 read -r INSTALL_ACTION </dev/tty
-case "$INSTALL_ACTION" in 1) uninstall_panel; exit 0 ;; 2) ;; 3) create_user; exit $? ;; 4) manage_paymenter; exit $? ;; 5) manage_backup backup; exit $? ;; 6) manage_backup restore; exit $? ;; *) echo "Érvénytelen választás." >&2; exit 1 ;; esac
+case "$INSTALL_ACTION" in 1) uninstall_panel; exit 0 ;; 2) ;; 3) create_user; exit $? ;; 4) manage_paymenter; exit $? ;; 5) manage_backup backup; exit $? ;; 6) manage_backup restore; exit $? ;; 7) manage_node; exit $? ;; *) echo "Érvénytelen választás." >&2; exit 1 ;; esac
 
 if ! command -v docker >/dev/null 2>&1; then
   echo "Docker is required. Install Docker Engine and the Docker Compose plugin first." >&2

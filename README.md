@@ -111,6 +111,15 @@ If curl reports `Could not resolve host: raw.githubusercontent.com`, fix DNS
 resolution on the server before retrying. Running a local copy of the script
 still requires network access to download the repository and dependencies.
 
+Choose option **8** to install only a separate Docker node. This downloads the
+node installer and published daemon image; it does not clone the panel
+repository or install/start a panel. Provide the JSON configuration generated
+by the panel's node **Deploy** page. The installer supports Debian and Ubuntu,
+stores node data under `/opt/pufferpanel-node`, and uses the host Docker socket
+(equivalent to root access). To install a node directly without running the
+panel installer, download `install-node.sh` from the `v3` branch and run it
+with Bash on the node host.
+
 On an existing Linux installation, select **7** in the remote installer for a
 combined update. After confirming that backups have been made, it fast-forwards
 the `v3` checkout, rebuilds the panel and updates an existing Paymenter to the
@@ -173,10 +182,12 @@ expecting automatic provisioning.
 
 #### Separate Docker node (Linux)
 
-The optional `deploy/docker-node-compose.yml` runs a separate daemon on the
-same Linux host, with its own data, logs and deployment credentials. It uses
-the host network and the host Docker socket. Access to that socket is
-equivalent to root access on the host; use this only on a trusted machine.
+The Linux installer offers a separate Docker-node installation. It runs only
+the node daemon from the published image, without cloning or starting the
+panel. The local installer has option **7**; the remote installer has option
+**8**. The node has its own data, logs and deployment credentials. It uses the
+host network and Docker socket. Access to that socket is equivalent to root
+access on the host; use this only on a trusted machine.
 
 1. In the panel, create a node with the same public host as LocalNode, daemon
    port `8082`, SFTP port `5658`, and a separate allocation range such as

@@ -87,6 +87,21 @@ manage_backup() {
   $SUDO python3 "$INSTALL_DIR/backup-panel.py" "$1"
 }
 
+install_node() {
+  local installer
+  installer=$(mktemp)
+  if ! curl -fsSL "https://raw.githubusercontent.com/Alex11e/pufferpanel/$BRANCH/install-node.sh" -o "$installer"; then
+    rm -f -- "$installer"
+    echo "A külön node telepítő letöltése sikertelen." >&2
+    return 1
+  fi
+  if ! $SUDO bash "$installer"; then
+    rm -f -- "$installer"
+    return 1
+  fi
+  rm -f -- "$installer"
+}
+
 uninstall_panel() {
   echo "PufferPanel teljes eltávolítás — minden elemhez külön megerősítés kell."
   if command -v docker >/dev/null 2>&1 && ask_yes_no "Leállítod és eltávolítod a PufferPanel konténert?"; then
@@ -127,6 +142,7 @@ echo "4) Paymenter telepítése, frissítése vagy eltávolítása"
 echo "5) Helyi titkosított panelmentés"
 echo "6) Panel visszaállítása helyi mentésből"
 echo "7) Teljes frissítés: PufferPanel és meglévő Paymenter"
+echo "8) Külön Docker-node telepítése (nem telepít panelt)"
 printf 'Választás: ' >/dev/tty
 read -r INSTALL_ACTION </dev/tty
 case "$INSTALL_ACTION" in
@@ -136,6 +152,7 @@ case "$INSTALL_ACTION" in
   4) manage_paymenter; exit $? ;;
   5) manage_backup backup; exit $? ;;
   6) manage_backup restore; exit $? ;;
+  8) install_node; exit $? ;;
   7)
     echo "A frissítés újraindítja a panelt és a Paymentert, és adatbázis-migrációt végezhet."
     echo "Előbb készíts mentést a panelről, a Paymenter adatbázisáról, APP_KEY-jéről és alkalmazáskötetéről."
