@@ -1,6 +1,7 @@
 package servers
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -153,4 +154,46 @@ func TestBackupMaintenanceBlocksTasksAndDeletion(t *testing.T) {
 		t.Fatalf("restore should be blocked by running task, got %v", err)
 	}
 	server.runningTasks = 0
+}
+
+type runningBackupEnvironment struct {
+	pufferpanel.EnvironmentImpl
+}
+
+func (runningBackupEnvironment) IsRunningImpl(*pufferpanel.Environment) (bool, error) {
+	return true, nil
+}
+
+func TestAutomaticBackupWithoutConsole(t *testing.T) {
+	server := testBackupServer(t)
+	server.RunningEnvironment.Implementation = runningBackupEnvironment{}
+	if err := server.Stop(); !errors.Is(err, pufferpanel.ErrConsoleUnavailable) {
+		t.Fatalf("expected unavailable console error, got %v", err)
+	}
+	name, err := server.StartAutomaticVpsBackup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		state, err := server.BackupState(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if state == "failed" {
+			if server.skipAutoRestart.Load() || server.vpsResizing.Load() {
+				t.Fatal("automatic backup did not release its maintenance state")
+			}
+			if !server.TryFileAccess() {
+				t.Fatal("automatic backup did not release file access")
+			}
+			server.ReleaseFileAccess()
+			return
+		}
+		if state != "pending" {
+			t.Fatalf("unexpected backup state %q", state)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("automatic backup did not report failure")
 }

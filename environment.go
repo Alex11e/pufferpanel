@@ -257,6 +257,9 @@ func (e *Environment) ExecuteInMainProcess(cmd string) (err error) {
 		err = ErrServerOffline
 		return
 	}
+	if e.Console == nil {
+		return ErrConsoleUnavailable
+	}
 	_, err = io.WriteString(e.Console, cmd+"\n")
 	return
 }

@@ -305,6 +305,10 @@ the backup fails without forcing it off; the guest may still stop later.
 Failed backups are retried on the next hourly check. Keep an independent
 off-node backup as well; snapshots stored on the same node are not a substitute.
 Update remote nodes along with the panel to support backup status reporting.
+If the panel restarts while a VPS container is running, its console may no
+longer be connected. In that case automatic shutdown and backup fail safely:
+shut down the guest from within its operating system, then start it again from
+the panel to reconnect the console.
 
 ---
 

@@ -25,6 +25,7 @@ var ErrNoPermission = CreateError("no permission to perform action", "ErrNoPermi
 var ErrServerNotFound = CreateError("server not found", "ErrServerNotFound")
 var ErrDatabaseNotAvailable = CreateError("database not available", "ErrDatabaseNotAvailable")
 var ErrServerOffline = CreateError("server offline", "ErrServerOffline")
+var ErrConsoleUnavailable = CreateError("server console is not connected", "ErrConsoleUnavailable")
 var ErrIllegalFileAccess = CreateError("invalid file access", "ErrIllegalFileAccess")
 var ErrFileNotFound = CreateError("file not found", "ErrFileNotFound")
 var ErrFileExists = CreateError("file exists where there should be none", "ErrFileExists")
