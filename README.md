@@ -42,13 +42,15 @@ and saved through the file editor.
 
 TTY commands use the same argument parsing as Docker commands. Use double quotes
 around arguments containing spaces; shell operators are not interpreted unless
-an explicit shell is invoked, for example `sh -c "command1 && command2"`.
+an explicit shell is invoked, for example `sh -c "command1 && command2"`. The
+TTY environment requires a Linux node. Native builds using SQLite require CGO
+and a C compiler; without CGO the database upgrade reports an explicit error.
 
 Server backups are stored on their node. Creation and restoration run in the
-background; consult the server console for completion or failure. Restore
-validates the archive before removing existing files, but a later disk or
-extraction error can still leave a partially restored server. Keep an
-independent backup before restoring. Automatic retention removes older
+background; consult the server console for completion or failure. On Linux,
+restore validates and extracts the archive into a separate directory before
+atomically replacing existing files. Keep an independent backup before
+restoring. Automatic retention removes older
 automatic backups only after the newest archive passes validation; panel and
 remote nodes must be updated together for this protection.
 

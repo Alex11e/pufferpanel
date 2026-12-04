@@ -416,6 +416,9 @@ var cmdList = []string{
 const Shell = "bash"
 
 func (t *tty) createCmd(rootDir, workDir, command string) (pr *exec.Cmd, err error) {
+	if runtime.GOOS != "linux" {
+		return nil, errors.New("TTY environment requires Linux")
+	}
 	if workDir == "" {
 		workDir = rootDir
 	} else {
@@ -424,7 +427,7 @@ func (t *tty) createCmd(rootDir, workDir, command string) (pr *exec.Cmd, err err
 
 	if t.DisableUnshare || config.SecurityDisableUnshare.Value() {
 		pr = exec.Command(Shell, "-c", command)
-		pr.SysProcAttr = &syscall.SysProcAttr{Setctty: true, Setsid: true}
+		pr.SysProcAttr = ttyProcessAttributes(false)
 		pr.Dir = workDir
 		return
 	}
@@ -500,31 +503,7 @@ func (t *tty) createCmd(rootDir, workDir, command string) (pr *exec.Cmd, err err
 		return
 	}
 	t.tempDir = pr.Dir
-	pr.SysProcAttr = &syscall.SysProcAttr{
-		Setctty: true,
-		Setsid:  true,
-		Unshareflags: syscall.CLONE_NEWUSER |
-			syscall.CLONE_NEWNS |
-			syscall.CLONE_FILES |
-			syscall.CLONE_NEWCGROUP |
-			syscall.CLONE_NEWIPC |
-			syscall.CLONE_NEWUTS,
-		Credential: &syscall.Credential{Uid: 0, Gid: 0, NoSetGroups: true},
-		UidMappings: []syscall.SysProcIDMap{
-			{
-				ContainerID: 0,
-				HostID:      os.Getuid(),
-				Size:        1,
-			},
-		},
-		GidMappings: []syscall.SysProcIDMap{
-			{
-				ContainerID: 0,
-				HostID:      os.Getgid(),
-				Size:        1,
-			},
-		},
-	}
+	pr.SysProcAttr = ttyProcessAttributes(true)
 	return
 }
 

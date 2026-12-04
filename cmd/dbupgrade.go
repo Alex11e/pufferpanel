@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"github.com/mattn/go-sqlite3"
 	"github.com/pterm/pterm"
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/database"
@@ -30,17 +29,13 @@ func executeDbUpgrade(cmd *cobra.Command, args []string) {
 
 	if database.GetDialect() == "sqlite3" {
 		//we could get the filename... let's get it
-		drv := sqlite3.SQLiteDriver{}
-		conn, err := drv.Open(database.GetConnectionString())
+		var err error
+		currentFile, err = sqliteDatabaseFilename(database.GetConnectionString())
 		if err != nil {
 			pterm.Error.Printfln("error connecting to database: %s", err.Error())
 			os.Exit(1)
 			return
 		}
-		s3 := conn.(*sqlite3.SQLiteConn)
-		currentFile = s3.GetFilename("")
-		_ = conn.Close()
-
 		//look for a new name we can give this....
 		suffix := "backup"
 		num := 0
