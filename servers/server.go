@@ -1,8 +1,6 @@
 package servers
 
 import (
-	"archive/tar"
-	"compress/gzip"
 	"container/list"
 	"encoding/json"
 	"errors"
@@ -46,8 +44,12 @@ type Server struct {
 	isUnsafeRunning    *sync.Mutex
 	skipAutoRestart    atomic.Bool
 	maintenanceMu      sync.Mutex
+	fileAccessMu       sync.RWMutex
 	vpsResizing        atomic.Bool
 	runningTasks       int
+	activeBackup       string
+	restoreStatus      string
+	restoreMessage     string
 }
 
 var queue *list.List
@@ -550,8 +552,8 @@ func (p *Server) Save() (err error) {
 func (p *Server) EditData(data map[string]interface{}, asAdmin bool) (err error) {
 	p.maintenanceMu.Lock()
 	defer p.maintenanceMu.Unlock()
-	if p.vpsResizing.Load() {
-		return pufferpanel.ErrServerRunning
+	if p.vpsResizing.Load() || p.backingUp.Load() || p.restoring.Load() {
+		return pufferpanel.ErrBackupInProgress
 	}
 	return p.editData(data, asAdmin)
 }
@@ -712,50 +714,165 @@ func (p *Server) Extract(source, destination string) error {
 }
 
 func (p *Server) StartBackup() (string, error) {
+	return p.startBackup(false)
+}
+
+func (p *Server) StartAutomaticVpsBackup() (string, error) {
+	return p.startBackup(true)
+}
+
+func (p *Server) startBackup(powerCycle bool) (string, error) {
 	p.maintenanceMu.Lock()
 	defer p.maintenanceMu.Unlock()
-	if err := p.IsIdle(); err != nil {
+	if powerCycle && (p.Type.Type != "hypervm" || p.Execution.StopCode != 0 || p.Execution.StopCommand != "system_powerdown") {
+		return "", errors.New("automatic VPS backup requires the standard ACPI shutdown command")
+	}
+	if p.vpsResizing.Load() || p.backingUp.Load() || p.restoring.Load() || p.runningTasks > 0 || p.RunningEnvironment.IsInstalling() {
+		return "", errors.New("another server operation is in progress")
+	}
+	running, err := p.IsRunning()
+	if err != nil {
 		return "", err
 	}
-
-	p.backingUp.Store(true)
-	c := make(chan bool)
-	go func(d chan bool) {
-		r := <-d
-		p.maintenanceMu.Lock()
-		p.backingUp.Store(false)
-		p.maintenanceMu.Unlock()
-		if r {
-			p.RunningEnvironment.DisplayToConsole(true, "Backup complete")
-		} else {
-			p.RunningEnvironment.DisplayToConsole(true, "Backup failed")
+	if running && !powerCycle {
+		return "", pufferpanel.ErrServerRunning
+	}
+	locked := false
+	if !running {
+		if !p.isUnsafeRunning.TryLock() {
+			return "", pufferpanel.ErrServerRunning
 		}
-	}(c)
-
-	p.RunningEnvironment.DisplayToConsole(true, "Backing up server")
-
+		locked = true
+	}
+	if !p.fileAccessMu.TryLock() {
+		if locked {
+			p.isUnsafeRunning.Unlock()
+		}
+		return "", errors.New("close active file transfers and SFTP sessions before backing up")
+	}
 	backupId, err := uuid.NewV4()
 	if err != nil {
-		c <- false
+		p.fileAccessMu.Unlock()
+		if locked {
+			p.isUnsafeRunning.Unlock()
+		}
 		return "", err
 	}
 	backupFileName := backupId.String() + ".tar.gz"
-
-	go func(file string, d chan bool) {
-		success := false
-		defer func() { d <- success }()
-		if compressErr := files.Compress(p.GetFileServer(), p.backupServer, file, []string{"."}); compressErr != nil {
-			p.Log(logging.Error, "Error creating backup file: %s", compressErr)
-			p.RunningEnvironment.DisplayToConsole(true, "Failed to create backup file")
+	if powerCycle {
+		p.vpsResizing.Store(true)
+	}
+	p.backingUp.Store(true)
+	p.activeBackup = backupFileName
+	p.RunningEnvironment.DisplayToConsole(true, "Backing up server")
+	go func(file string, wasRunning, locked bool) {
+		partial := strings.TrimSuffix(file, ".tar.gz") + ".partial.tar.gz"
+		stopped := false
+		defer func() {
+			p.maintenanceMu.Lock()
+			p.backingUp.Store(false)
+			if !powerCycle {
+				p.activeBackup = ""
+			}
+			if locked {
+				p.isUnsafeRunning.Unlock()
+			}
+			p.fileAccessMu.Unlock()
+			p.maintenanceMu.Unlock()
+			if wasRunning && stopped {
+				if err := p.start(true); err != nil {
+					p.Log(logging.Error, "VPS restart after automatic backup failed: %s", err)
+					p.RunningEnvironment.DisplayToConsole(true, "VPS restart after backup failed: %s", err)
+				}
+			}
+			p.maintenanceMu.Lock()
+			if powerCycle {
+				p.activeBackup = ""
+				p.vpsResizing.Store(false)
+			}
+			p.maintenanceMu.Unlock()
+		}()
+		if wasRunning {
+			p.SkipAutoRestart()
+			if err := p.Stop(); err != nil {
+				p.skipAutoRestart.Store(false)
+				p.Log(logging.Error, "Automatic VPS backup shutdown failed: %s", err)
+				p.RunningEnvironment.DisplayToConsole(true, "Backup failed: VPS shutdown failed: %s", err)
+				return
+			}
+			deadline := time.Now().Add(2 * time.Minute)
+			for {
+				running, err := p.IsRunning()
+				if err != nil {
+					p.Log(logging.Error, "Automatic VPS backup status check failed: %s", err)
+					p.RunningEnvironment.DisplayToConsole(true, "Backup failed: VPS status check failed: %s", err)
+					return
+				}
+				if !running && p.isUnsafeRunning.TryLock() {
+					locked = true
+					stopped = true
+					break
+				}
+				if time.Now().After(deadline) {
+					p.Log(logging.Error, "Automatic VPS backup aborted: shutdown timed out")
+					p.RunningEnvironment.DisplayToConsole(true, "Backup failed: VPS shutdown timed out")
+					return
+				}
+				time.Sleep(250 * time.Millisecond)
+			}
+		}
+		err := p.validateVpsBackupDisk(p.GetFileServer())
+		if err == nil {
+			err = files.Compress(p.GetFileServer(), p.backupServer, partial, []string{"."})
+		}
+		if err == nil {
+			err = p.ValidateBackup(partial)
+		}
+		if err == nil {
+			err = p.backupServer.Rename(partial, file)
+		}
+		if err != nil {
+			if cleanupErr := p.backupServer.Remove(partial); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
+				p.Log(logging.Error, "Error removing incomplete backup %s: %s", partial, cleanupErr)
+			}
+			p.Log(logging.Error, "Error creating backup: %s", err)
+			p.RunningEnvironment.DisplayToConsole(true, "Backup failed: %s", err)
 			return
 		}
-		success = true
-	}(backupFileName, c)
+		p.RunningEnvironment.DisplayToConsole(true, "Backup complete")
+	}(backupFileName, running, locked)
 
 	return backupFileName, nil
 }
 
+func (p *Server) validateVpsBackupDisk(fs files.FileServer) error {
+	if p.Type.Type != "hypervm" {
+		return nil
+	}
+	disk, ok := p.Variables["disk_file"]
+	if !ok {
+		return errors.New("VPS disk is not configured")
+	}
+	name, ok := disk.Value.(string)
+	if !ok || name == "" {
+		return errors.New("VPS disk is not configured")
+	}
+	info, err := fs.Stat(name)
+	if err != nil {
+		return fmt.Errorf("VPS disk is missing from backup: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("VPS disk must be a regular file")
+	}
+	return nil
+}
+
 func (p *Server) DeleteBackup(fileName string) error {
+	p.maintenanceMu.Lock()
+	defer p.maintenanceMu.Unlock()
+	if p.activeBackup == fileName {
+		return errors.New("backup is still in progress")
+	}
 	backupFile := filepath.Join(p.Id(), strings.TrimPrefix(filepath.Clean(fileName), "/"))
 
 	err := files.BackupFS.Remove(backupFile)
@@ -764,6 +881,25 @@ func (p *Server) DeleteBackup(fileName string) error {
 	}
 
 	return nil
+}
+
+func (p *Server) BackupState(fileName string) (string, error) {
+	p.maintenanceMu.Lock()
+	defer p.maintenanceMu.Unlock()
+	if p.activeBackup == fileName && fileName != "" {
+		return "pending", nil
+	}
+	info, err := p.backupServer.Stat(fileName)
+	if errors.Is(err, os.ErrNotExist) {
+		return "failed", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "failed", nil
+	}
+	return "complete", nil
 }
 
 func (p *Server) StartRestore(fileName string) error {
@@ -780,77 +916,54 @@ func (p *Server) StartRestore(fileName string) error {
 	if !info.Mode().IsRegular() {
 		return errors.New("backup is not a regular file")
 	}
+	if !p.isUnsafeRunning.TryLock() {
+		return pufferpanel.ErrServerRunning
+	}
+	if !p.fileAccessMu.TryLock() {
+		p.isUnsafeRunning.Unlock()
+		return errors.New("close active file transfers and SFTP sessions before restoring")
+	}
 
 	p.restoring.Store(true)
-	c := make(chan bool)
-	go func(d chan bool) {
-		r := <-d
-		p.maintenanceMu.Lock()
-		p.restoring.Store(false)
-		p.maintenanceMu.Unlock()
-		if r {
-			p.RunningEnvironment.DisplayToConsole(true, "Restore complete")
-		} else {
-			p.RunningEnvironment.DisplayToConsole(true, "Restore failed")
-		}
-	}(c)
+	p.restoreStatus = "running"
+	p.restoreMessage = ""
 
 	p.RunningEnvironment.DisplayToConsole(true, "Restoring server")
 
-	go func(source string, d chan bool) {
-		success := false
+	go func(source string) {
+		var restoreErr error
 		defer func() {
-			d <- success
-		}()
-
-		if err := p.ValidateBackup(source); err != nil {
-			p.Log(logging.Error, "Error validating backup: %s", err)
-			p.RunningEnvironment.DisplayToConsole(true, "Failed to validate backup: %s", err)
-			return
-		}
-		archivePath := filepath.Join(p.backupServer.Prefix(), filepath.Clean("/"+source))
-		if _, err := files.DetermineIfSingleRoot(archivePath); err != nil {
-			p.Log(logging.Error, "Error reading backup archive: %s", err)
-			p.RunningEnvironment.DisplayToConsole(true, "Failed to read backup archive: %s", err)
-			return
-		}
-
-		//Check if any files exist, as remove all errors if its empty
-		existingFiles, err := p.GetFileServer().Glob("*")
-		if err != nil {
-			p.Log(logging.Error, "Error globbing files: %s", err)
-			return
-		}
-
-		for _, existingFile := range existingFiles {
-			file, err := p.GetFileServer().Stat(existingFile)
-			if err != nil {
-				p.Log(logging.Error, "Error deleting files: %s", err)
-				return
+			p.maintenanceMu.Lock()
+			p.restoreStatus = "complete"
+			p.restoreMessage = ""
+			if restoreErr != nil {
+				p.restoreStatus = "failed"
+				p.restoreMessage = restoreErr.Error()
 			}
-
-			if file.IsDir() {
-				err = p.GetFileServer().RemoveAll(existingFile)
+			p.restoring.Store(false)
+			p.isUnsafeRunning.Unlock()
+			p.fileAccessMu.Unlock()
+			p.maintenanceMu.Unlock()
+			if restoreErr != nil {
+				p.Log(logging.Error, "Error restoring backup: %s", restoreErr)
+				p.RunningEnvironment.DisplayToConsole(true, "Restore failed: %s", restoreErr)
 			} else {
-				err = p.GetFileServer().Remove(existingFile)
+				p.RunningEnvironment.DisplayToConsole(true, "Restore complete")
 			}
-
-			if err != nil {
-				p.Log(logging.Error, "Error deleting files: %s", err)
-				return
-			}
+		}()
+		restoreErr = p.ValidateBackup(source)
+		if restoreErr == nil {
+			restoreErr = p.restoreBackupAtomically(source)
 		}
-
-		err = files.Extract(p.backupServer, source, p.GetFileServer(), "/", "*", true, nil)
-		if err != nil {
-			p.Log(logging.Error, "Error restoring files: %s", err)
-			p.RunningEnvironment.DisplayToConsole(true, "Failed to restore files: %s", err)
-			return
-		}
-		success = true
-	}(fileName, c)
+	}(fileName)
 
 	return nil
+}
+
+func (p *Server) RestoreStatus() (string, string) {
+	p.maintenanceMu.Lock()
+	defer p.maintenanceMu.Unlock()
+	return p.restoreStatus, p.restoreMessage
 }
 
 func (p *Server) ValidateBackup(fileName string) error {
@@ -860,32 +973,7 @@ func (p *Server) ValidateBackup(fileName string) error {
 	}
 	defer utils.Close(file)
 
-	reader, err := gzip.NewReader(file)
-	if err != nil {
-		return err
-	}
-	defer utils.Close(reader)
-
-	archive := tar.NewReader(reader)
-	entries := 0
-	for {
-		_, err = archive.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		entries++
-		if _, err = io.Copy(io.Discard, archive); err != nil {
-			return err
-		}
-	}
-	if entries == 0 {
-		return errors.New("backup archive contains no entries")
-	}
-	_, err = io.Copy(io.Discard, reader)
-	return err
+	return files.ValidateBackupArchive(file)
 }
 
 func (p *Server) GetBackup(fileName string) (*FileData, error) {
@@ -954,6 +1042,14 @@ func (p *Server) GetFileServer() files.FileServer {
 
 func (p *Server) SetFileServer(fs files.FileServer) {
 	p.fileServer = fs
+}
+
+func (p *Server) TryFileAccess() bool {
+	return p.fileAccessMu.TryRLock()
+}
+
+func (p *Server) ReleaseFileAccess() {
+	p.fileAccessMu.RUnlock()
 }
 
 func (p *Server) IsBackingUp() bool {

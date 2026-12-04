@@ -156,6 +156,7 @@ func registerServers(g *gin.RouterGroup) {
 	g.OPTIONS("/:serverId/backup/automatic", response.CreateOptions("PUT"))
 	g.POST("/:serverId/backup/restore/:backupId", middleware.RequiresPermission(scopes.ScopeServerBackupRestore), middleware.ResolveServerPanel, restoreBackup)
 	g.OPTIONS("/:serverId/backup/restore/:backupId", response.CreateOptions("POST"))
+	g.GET("/:serverId/backup/restore-status", middleware.RequiresPermission(scopes.ScopeServerBackupRestore), middleware.ResolveServerPanel, proxyServerRequest)
 	g.GET("/:serverId/backup/download/:backupId", middleware.RequiresPermission(scopes.ScopeServerBackupView), middleware.ResolveServerPanel, downloadBackup)
 	g.OPTIONS("/:serverId/backup/download/:backupId", response.CreateOptions("GET"))
 
@@ -611,7 +612,7 @@ func createServer(c *gin.Context) {
 		NodeID:            node.ID,
 		IP:                cast.ToString(ip),
 		Port:              cast.ToUint16(port),
-		AutoBackupEnabled: node.AutoBackupEnabled,
+		AutoBackupEnabled: node.AutoBackupEnabled || postBody.Type.Type == vpsType,
 		Type:              postBody.Type.Type,
 		Icon:              postBody.Icon,
 	}
@@ -725,6 +726,9 @@ func createServer(c *gin.Context) {
 			scopes.ScopeServerSendCommand,
 			scopes.ScopeServerStats,
 			scopes.ScopeServerStatus,
+		}
+		if postBody.Type.Type == vpsType {
+			perm.Scopes = append(perm.Scopes, scopes.ScopeServerBackupView, scopes.ScopeServerBackupCreate, scopes.ScopeServerBackupDelete, scopes.ScopeServerBackupRestore)
 		}
 		if postBody.Type.Type == gibbonType {
 			perm.Scopes = append(perm.Scopes, scopes.ScopeServerAdmin)
@@ -1309,11 +1313,43 @@ func getBackups(c *gin.Context) {
 	bs := &services.Backup{DB: db}
 
 	records, err := bs.GetAllForServer(server.Identifier)
-
 	if response.HandleError(c, err, http.StatusInternalServerError) {
-	} else {
-		c.JSON(http.StatusOK, records)
+		return
 	}
+	if len(records) > 0 {
+		files := make([]string, 0, len(records))
+		for _, record := range records {
+			files = append(files, record.FileName)
+		}
+		body, err := json.Marshal(gin.H{"files": files})
+		if response.HandleError(c, err, http.StatusInternalServerError) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), services.NodeCallTimeout)
+		defer cancel()
+		result, err := (&services.Node{DB: db}).CallNodeWithContext(ctx, &server.Node, http.MethodPost, "/daemon/server/"+server.Identifier+"/backup/status", io.NopCloser(bytes.NewReader(body)), http.Header{"Content-Type": []string{"application/json"}})
+		defer utils.CloseResponse(result)
+		if err != nil || result == nil || result.StatusCode != http.StatusOK {
+			if err == nil {
+				err = errors.New("could not retrieve backup status from node")
+			}
+			response.HandleError(c, err, http.StatusBadGateway)
+			return
+		}
+		var statuses map[string]string
+		if err := json.NewDecoder(result.Body).Decode(&statuses); response.HandleError(c, err, http.StatusBadGateway) {
+			return
+		}
+		for _, record := range records {
+			state, exists := statuses[record.FileName]
+			if !exists {
+				response.HandleError(c, errors.New("node did not return a backup status"), http.StatusBadGateway)
+				return
+			}
+			record.Status = state
+		}
+	}
+	c.JSON(http.StatusOK, records)
 }
 
 // @Summary Gets a specific backup on a server
@@ -1355,6 +1391,10 @@ func createBackup(c *gin.Context) {
 	name := strings.TrimSpace(c.Query("name"))
 	node := &server.Node
 
+	if c.Query("automaticVps") != "" {
+		response.HandleError(c, errors.New("automatic backup mode is reserved for the scheduler"), http.StatusBadRequest)
+		return
+	}
 	if name == "" {
 		response.HandleError(c, pufferpanel.ErrFieldRequired("name"), http.StatusBadRequest)
 		return

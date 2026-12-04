@@ -24,5 +24,14 @@
     "Retention": "Megtartandó mentések száma (1–168)",
     "AutomaticSaved": "Automatikus mentési beállítások elmentve",
     "BackupLimit": "Biztonsági mentési korlát használata",
-    "LimitReached": "Elérted a mentések megengedett számát"
+    "LimitReached": "Elérted a mentések megengedett számát",
+    "RestoreInProgress": "Visszaállítás folyamatban…",
+    "RestoreComplete": "A visszaállítás befejeződött.",
+    "RestoreFailed": "A visszaállítás nem sikerült: {message}",
+    "RestoreUnknown": "A visszaállítás állapota ismeretlen. Ellenőrizd a VPS fájljait és a node naplóját.",
+    "SnapshotHint": "A pillanatkép a leállított VPS teljes, visszaállítható mentése; nem élő QEMU snapshot.",
+    "CreateSnapshot": "Pillanatkép készítése",
+    "AutomaticVpsHint": "A bekapcsolt VPS az automatikus mentéshez ACPI-val leáll, majd újraindul. Ha nem áll le időben, a mentés meghiúsul.",
+    "BackupPending": "Mentés és ellenőrzés folyamatban…",
+    "BackupFailed": "A mentés meghiúsult vagy a fájl hiányzik."
 }

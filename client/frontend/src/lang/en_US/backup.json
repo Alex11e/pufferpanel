@@ -25,4 +25,13 @@
     ,"AutomaticSaved":"Automatic backup settings saved"
     ,"BackupLimit":"Backup limit usage"
     ,"LimitReached":"Backup limit reached"
+    ,"RestoreInProgress":"Restore in progress…"
+    ,"RestoreComplete":"Restore completed."
+    ,"RestoreFailed":"Restore failed: {message}"
+    ,"RestoreUnknown":"Restore status is unknown. Check the server files and node logs."
+    ,"SnapshotHint":"A snapshot is a full, restorable backup of the stopped VPS, not a live QEMU snapshot."
+    ,"CreateSnapshot":"Create snapshot"
+    ,"AutomaticVpsHint":"A running VPS is shut down via ACPI for the automatic backup and restarted afterward. The backup fails if shutdown times out."
+    ,"BackupPending":"Backup and validation in progress…"
+    ,"BackupFailed":"The backup failed or its file is missing."
 }

@@ -355,6 +355,11 @@ export class ServerApi {
     return true
   }
 
+  async getRestoreStatus(id) {
+    const res = await this._api.get(`/api/servers/${id}/backup/restore-status`)
+    return res.data
+  }
+
   getBackupUrl (id,backupId) {
     return `/api/servers/${id}/backup/download/${backupId}`
   }
@@ -712,6 +717,10 @@ class Server {
 
   async restoreBackup(backupId){
     return await this._api.server.restoreBackup(this.id, backupId)
+  }
+
+  async getRestoreStatus() {
+    return await this._api.server.getRestoreStatus(this.id)
   }
 
    getBackupUrl(backupId){

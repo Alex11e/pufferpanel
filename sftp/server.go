@@ -3,6 +3,7 @@ package sftp
 import (
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"github.com/pkg/sftp"
 	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/config"
@@ -173,10 +174,16 @@ func handleConn(conn net.Conn, serverConfig *ssh.ServerConfig) error {
 			return nil
 		}
 
+		if !server.TryFileAccess() {
+			_ = channel.Close()
+			return errors.New("file access unavailable during backup or restore")
+		}
 		fs := CreateRequestPrefix(sc.Conn.RemoteAddr(), server.Id(), server.GetFileServer())
 		s := sftp.NewRequestServer(channel, fs)
 
-		if err = s.Serve(); err != nil {
+		err = s.Serve()
+		server.ReleaseFileAccess()
+		if err != nil {
 			return err
 		}
 	}

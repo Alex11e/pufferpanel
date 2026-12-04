@@ -1,9 +1,11 @@
 package services
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"time"
@@ -20,6 +22,7 @@ import (
 // their configured interval has elapsed. Deployments should run a single panel.
 func StartAutomaticBackups() {
 	go func() {
+		RunAutomaticBackups()
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
 		for range ticker.C {
@@ -47,9 +50,23 @@ func RunAutomaticBackups() {
 func runAutomaticBackup(db *gorm.DB, server *models.Server) {
 	var lastBackup models.Backup
 	err := db.Where("server_id = ? AND name LIKE ?", server.Identifier, "Automatic %").Order("created_at DESC").First(&lastBackup).Error
-	if err == nil && !automaticBackupDue(lastBackup.CreatedAt, time.Now(), server.AutoBackupInterval) {
-		pruneAutomaticBackups(db, server)
-		return
+	if err == nil {
+		state, stateErr := automaticBackupState(db, server, lastBackup.FileName)
+		if stateErr != nil {
+			logging.Error.Printf("automatic backup status for %s failed: %s", server.Identifier, stateErr)
+			return
+		}
+		due, dueErr := automaticBackupShouldRun(state, lastBackup.CreatedAt, time.Now(), server.AutoBackupInterval)
+		if dueErr != nil {
+			logging.Error.Printf("automatic backup status for %s: %s", server.Identifier, dueErr)
+			return
+		}
+		if !due {
+			if state == "complete" {
+				pruneAutomaticBackups(db, server)
+			}
+			return
+		}
 	}
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		logging.Error.Printf("automatic backup lookup for %s failed: %s", server.Identifier, err)
@@ -58,7 +75,11 @@ func runAutomaticBackup(db *gorm.DB, server *models.Server) {
 	ns := &Node{DB: db}
 	ctx, cancel := context.WithTimeout(context.Background(), NodeCallTimeout)
 	defer cancel()
-	response, err := ns.CallNodeWithContext(ctx, &server.Node, http.MethodPost, "/daemon/server/"+server.Identifier+"/backup/create", nil, nil)
+	path := "/daemon/server/" + server.Identifier + "/backup/create"
+	if server.Type == "hypervm" {
+		path += "?automaticVps=true"
+	}
+	response, err := ns.CallNodeWithContext(ctx, &server.Node, http.MethodPost, path, nil, nil)
 	defer utils.CloseResponse(response)
 	if err != nil || response == nil {
 		logging.Error.Printf("automatic backup for %s failed: %v", server.Identifier, err)
@@ -81,6 +102,32 @@ func runAutomaticBackup(db *gorm.DB, server *models.Server) {
 	pruneAutomaticBackups(db, server)
 }
 
+func automaticBackupState(db *gorm.DB, server *models.Server, fileName string) (string, error) {
+	data, err := json.Marshal(map[string][]string{"files": {fileName}})
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), NodeCallTimeout)
+	defer cancel()
+	headers := http.Header{"Content-Type": []string{"application/json"}}
+	result, err := (&Node{DB: db}).CallNodeWithContext(ctx, &server.Node, http.MethodPost, "/daemon/server/"+server.Identifier+"/backup/status", io.NopCloser(bytes.NewReader(data)), headers)
+	defer utils.CloseResponse(result)
+	if err != nil {
+		return "", err
+	}
+	if result == nil || result.StatusCode != http.StatusOK {
+		return "", errors.New("node could not report backup status")
+	}
+	var statuses map[string]string
+	if err := json.NewDecoder(result.Body).Decode(&statuses); err != nil {
+		return "", err
+	}
+	if statuses[fileName] == "" {
+		return "", errors.New("node omitted backup status")
+	}
+	return statuses[fileName], nil
+}
+
 func automaticBackupDue(lastBackup, now time.Time, intervalHours uint) bool {
 	if lastBackup.IsZero() {
 		return true
@@ -89,6 +136,19 @@ func automaticBackupDue(lastBackup, now time.Time, intervalHours uint) bool {
 		intervalHours = 24
 	}
 	return now.Sub(lastBackup) >= time.Duration(intervalHours)*time.Hour
+}
+
+func automaticBackupShouldRun(state string, lastBackup, now time.Time, intervalHours uint) (bool, error) {
+	switch state {
+	case "pending":
+		return false, nil
+	case "failed":
+		return true, nil
+	case "complete":
+		return automaticBackupDue(lastBackup, now, intervalHours), nil
+	default:
+		return false, errors.New("unknown backup status: " + state)
+	}
 }
 
 func pruneAutomaticBackups(db *gorm.DB, server *models.Server) {
@@ -105,7 +165,7 @@ func pruneAutomaticBackups(db *gorm.DB, server *models.Server) {
 		return
 	}
 	ns := &Node{DB: db}
-	ctx, cancel := context.WithTimeout(context.Background(), NodeCallTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	defer cancel()
 	check, err := ns.CallNodeWithContext(ctx, &server.Node, http.MethodGet,
 		"/daemon/server/"+server.Identifier+"/backup/verify?fileName="+url.QueryEscape(backups[0].FileName), nil, nil)

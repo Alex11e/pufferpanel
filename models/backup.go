@@ -12,6 +12,7 @@ type Backup struct {
 	ID       uint   `gorm:"column:id;primaryKey;autoIncrement" json:"id"`
 	Name     string `gorm:"NOT NULL;default='generic'" json:"name" validate:"required,printascii"`
 	FileName string `gorm:"NOT NULL;default='generic'" json:"fileName" validate:"required,printascii"`
+	Status   string `gorm:"-" json:"status,omitempty" validate:"-"`
 	//FileSize int64  `gorm:"NOT NULL;default:0" json:"fileSize"`
 
 	ServerID string `gorm:"column:server_id;" json:"-" validate:"-"`

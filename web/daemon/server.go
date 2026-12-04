@@ -82,12 +82,12 @@ func RegisterServerRoutes(e *gin.RouterGroup) {
 		l.POST("/:serverId/vps/disk", middleware.ResolveServerNode, resizeVpsDisk)
 		l.OPTIONS("/:serverId/vps/disk", response.CreateOptions("POST"))
 
-		l.GET("/:serverId/file/*filename", middleware.ResolveServerNode, getFile)
-		l.PUT("/:serverId/file/*filename", middleware.ResolveServerNode, putFile)
-		l.DELETE("/:serverId/file/*filename", middleware.ResolveServerNode, deleteFile)
+		l.GET("/:serverId/file/*filename", middleware.ResolveServerNode, requireFileAccess, getFile)
+		l.PUT("/:serverId/file/*filename", middleware.ResolveServerNode, requireFileAccess, putFile)
+		l.DELETE("/:serverId/file/*filename", middleware.ResolveServerNode, requireFileAccess, deleteFile)
 		l.POST("/:serverId/file/*filename", middleware.ResolveServerNode, response.NotImplemented)
 		l.OPTIONS("/:serverId/file/*filename", response.CreateOptions("GET", "PUT", "DELETE", "POST"))
-		l.PUT("/:serverId/file-create/*filename", middleware.ResolveServerNode, putFileExclusive)
+		l.PUT("/:serverId/file-create/*filename", middleware.ResolveServerNode, requireFileAccess, putFileExclusive)
 		l.OPTIONS("/:serverId/file-create/*filename", response.CreateOptions("PUT"))
 
 		l.GET("/:serverId/console", middleware.ResolveServerNode, getLogs)
@@ -104,13 +104,15 @@ func RegisterServerRoutes(e *gin.RouterGroup) {
 		l.GET("/:serverId/status", middleware.ResolveServerNode, getStatus)
 		l.OPTIONS("/:serverId/status", response.CreateOptions("GET"))
 
-		l.POST("/:serverId/archive/*filename", middleware.ResolveServerNode, archive)
-		l.POST("/:serverId/extract/*filename", middleware.ResolveServerNode, extract)
+		l.POST("/:serverId/archive/*filename", middleware.ResolveServerNode, requireFileAccess, archive)
+		l.POST("/:serverId/extract/*filename", middleware.ResolveServerNode, requireFileAccess, extract)
 
 		l.POST("/:serverId/backup/create", middleware.ResolveServerNode, createBackup)
 		l.DELETE("/:serverId/backup", middleware.ResolveServerNode, deleteBackup)
 		l.GET("/:serverId/backup/verify", middleware.ResolveServerNode, verifyBackup)
+		l.POST("/:serverId/backup/status", middleware.ResolveServerNode, backupStatus)
 		l.POST("/:serverId/backup/restore", middleware.ResolveServerNode, restoreBackup)
+		l.GET("/:serverId/backup/restore-status", middleware.ResolveServerNode, restoreStatus)
 		l.GET("/:serverId/backup/download", middleware.ResolveServerNode, downloadBackup)
 
 		l.HEAD("/:serverId/query", middleware.ResolveServerNode, canQueryServer)
@@ -133,6 +135,17 @@ func RegisterServerRoutes(e *gin.RouterGroup) {
 
 func getServerFromGin(c *gin.Context) *servers.Server {
 	return c.MustGet("program").(*servers.Server)
+}
+
+func requireFileAccess(c *gin.Context) {
+	server := getServerFromGin(c)
+	if !server.TryFileAccess() {
+		response.HandleError(c, errors.New("file access unavailable during backup or restore"), http.StatusConflict)
+		c.Abort()
+		return
+	}
+	defer server.ReleaseFileAccess()
+	c.Next()
 }
 
 func resizeVpsDisk(c *gin.Context) {
@@ -958,6 +971,14 @@ func extract(c *gin.Context) {
 
 func createBackup(c *gin.Context) {
 	server := getServerFromGin(c)
+	if c.Query("automaticVps") == "true" {
+		id, err := server.StartAutomaticVpsBackup()
+		if response.HandleError(c, err, http.StatusInternalServerError) {
+			return
+		}
+		c.JSON(http.StatusOK, &pufferpanel.ServerBackupResponse{BackupFileName: id})
+		return
+	}
 	isRunning, err := server.IsRunning()
 	if err != nil {
 		response.HandleError(c, err, http.StatusInternalServerError)
@@ -998,6 +1019,28 @@ func verifyBackup(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+func backupStatus(c *gin.Context) {
+	var request struct {
+		Files []string `json:"files"`
+	}
+	if err := c.ShouldBindJSON(&request); response.HandleError(c, err, http.StatusBadRequest) {
+		return
+	}
+	if len(request.Files) > 10000 {
+		response.HandleError(c, errors.New("too many backup files"), http.StatusBadRequest)
+		return
+	}
+	statuses := make(map[string]string, len(request.Files))
+	for _, file := range request.Files {
+		state, err := getServerFromGin(c).BackupState(file)
+		if response.HandleError(c, err, http.StatusInternalServerError) {
+			return
+		}
+		statuses[file] = state
+	}
+	c.JSON(http.StatusOK, statuses)
+}
+
 func restoreBackup(c *gin.Context) {
 	server := getServerFromGin(c)
 	fileName := c.Query("fileName")
@@ -1015,6 +1058,11 @@ func restoreBackup(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusAccepted)
+}
+
+func restoreStatus(c *gin.Context) {
+	status, message := getServerFromGin(c).RestoreStatus()
+	c.JSON(http.StatusOK, gin.H{"status": status, "message": message})
 }
 
 func downloadBackup(c *gin.Context) {

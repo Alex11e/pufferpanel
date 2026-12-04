@@ -280,6 +280,29 @@ up important data. The Linux node must have `qemu-img` installed (for example
 the `qemu-utils` package on Debian/Ubuntu). The panel Docker image includes it.
 Each remote node needs it too.
 
+### HyperVM backups and snapshots
+
+The Backups tab can create a named full backup or a snapshot of a stopped VPS.
+Snapshots are full file backups, not live QEMU snapshots. The panel validates
+new archives before making them available and displays pending or failed
+backups. Restore first validates and extracts into a separate directory, then
+atomically replaces the server directory on Linux. Restoring needs enough free
+disk space for both copies and a filesystem supporting `RENAME_EXCHANGE`.
+Archives containing symbolic links or other unsupported file types are
+rejected rather than silently restored incompletely. Close active file
+transfers and SFTP sessions before starting a backup or restore; file access
+is unavailable while either operation runs.
+
+Automatic backups are enabled by default for newly created VPSes. Existing
+VPSes retain their current setting and can enable them on the Backups tab;
+an administrator must grant backup permissions to existing owners if needed.
+When an automatic backup is due, a running HyperVM guest is shut down via
+ACPI, backed up, and restarted. If it does not shut down within two minutes,
+the backup fails without forcing it off; the guest may still stop later.
+Failed backups are retried on the next hourly check. Keep an independent
+off-node backup as well; snapshots stored on the same node are not a substitute.
+Update remote nodes along with the panel to support backup status reporting.
+
 ---
 
 ## Community & Support

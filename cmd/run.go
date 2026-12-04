@@ -144,7 +144,6 @@ func internalRun() (terminate chan bool, success bool) {
 		if config.DaemonEnabled.Value() {
 			services.SyncNodeToConfig()
 		}
-		services.StartAutomaticBackups()
 		services.StartExpiryEnforcement()
 	}
 
@@ -158,6 +157,9 @@ func internalRun() (terminate chan bool, success bool) {
 	}
 
 	web.RegisterRoutes(router)
+	if config.PanelEnabled.Value() {
+		services.StartAutomaticBackups()
+	}
 
 	l, err := net.Listen("tcp", config.WebHost.Value())
 	if err != nil {

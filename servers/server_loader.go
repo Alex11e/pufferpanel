@@ -277,6 +277,9 @@ func Reload(id string) (err error) {
 	if program.vpsResizing.Load() {
 		return errors.New("cannot reload while VPS disk expansion is in progress")
 	}
+	if program.backingUp.Load() || program.restoring.Load() {
+		return errors.New("cannot reload while a backup or restore is in progress")
+	}
 
 	logging.Info.Printf("Reloading server %s", program.Id())
 	newVersion, err := Load(id)
