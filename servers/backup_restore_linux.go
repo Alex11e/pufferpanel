@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func (p *Server) restoreBackupAtomically(source string) error {
+func (p *Server) restoreBackupAtomically(backupServer files.FileServer, source string) error {
 	root := p.GetFileServer().Prefix()
 	var original unix.Stat_t
 	if err := unix.Lstat(root, &original); err != nil {
@@ -45,7 +45,7 @@ func (p *Server) restoreBackupAtomically(source string) error {
 	if err != nil {
 		return fmt.Errorf("open restore staging directory: %w", err)
 	}
-	err = files.Extract(p.backupServer, source, stagingFS, "/", "*", true, nil)
+	err = files.Extract(backupServer, source, stagingFS, "/", "*", true, nil)
 	if err == nil {
 		err = p.validateVpsBackupDisk(stagingFS)
 	}

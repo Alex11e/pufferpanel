@@ -36,7 +36,6 @@ type Server struct {
 	stopChan           chan bool
 	waitForConsole     sync.Locker
 	fileServer         files.FileServer
-	backupServer       files.FileServer
 	backingUp          atomic.Bool
 	restoring          atomic.Bool
 	keepAlive          *time.Ticker
@@ -721,6 +720,31 @@ func (p *Server) StartAutomaticVpsBackup() (string, error) {
 	return p.startBackup(true)
 }
 
+func (p *Server) openBackupServer() (files.FileServer, error) {
+	if files.BackupFS == nil {
+		return nil, errors.New("backup storage is not initialized")
+	}
+	id := p.Id()
+	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\`) {
+		return nil, errors.New("invalid server ID for backup storage")
+	}
+	if err := files.BackupFS.MkdirAll(id, 0755); err != nil {
+		return nil, fmt.Errorf("create server backup directory: %w", err)
+	}
+	info, err := files.BackupFS.Lstat(id)
+	if err != nil {
+		return nil, fmt.Errorf("inspect server backup directory: %w", err)
+	}
+	if !info.IsDir() {
+		return nil, errors.New("server backup path is not a directory")
+	}
+	fs, err := files.NewFileServer(filepath.Join(files.BackupFS.Prefix(), id), 0, 0, false)
+	if err != nil {
+		return nil, fmt.Errorf("open server backup directory: %w", err)
+	}
+	return fs, nil
+}
+
 func (p *Server) startBackup(powerCycle bool) (string, error) {
 	p.maintenanceMu.Lock()
 	defer p.maintenanceMu.Unlock()
@@ -737,6 +761,16 @@ func (p *Server) startBackup(powerCycle bool) (string, error) {
 	if running && !powerCycle {
 		return "", pufferpanel.ErrServerRunning
 	}
+	backupServer, err := p.openBackupServer()
+	if err != nil {
+		return "", err
+	}
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			utils.Close(backupServer)
+		}
+	}()
 	locked := false
 	if !running {
 		if !p.isUnsafeRunning.TryLock() {
@@ -765,7 +799,9 @@ func (p *Server) startBackup(powerCycle bool) (string, error) {
 	p.backingUp.Store(true)
 	p.activeBackup = backupFileName
 	p.RunningEnvironment.DisplayToConsole(true, "Backing up server")
+	handedOff = true
 	go func(file string, wasRunning, locked bool) {
+		defer utils.Close(backupServer)
 		partial := strings.TrimSuffix(file, ".tar.gz") + ".partial.tar.gz"
 		stopped := false
 		defer func() {
@@ -823,16 +859,16 @@ func (p *Server) startBackup(powerCycle bool) (string, error) {
 		}
 		err := p.validateVpsBackupDisk(p.GetFileServer())
 		if err == nil {
-			err = files.Compress(p.GetFileServer(), p.backupServer, partial, []string{"."})
+			err = files.Compress(p.GetFileServer(), backupServer, partial, []string{"."})
 		}
 		if err == nil {
-			err = p.ValidateBackup(partial)
+			err = validateBackup(backupServer, partial)
 		}
 		if err == nil {
-			err = p.backupServer.Rename(partial, file)
+			err = backupServer.Rename(partial, file)
 		}
 		if err != nil {
-			if cleanupErr := p.backupServer.Remove(partial); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
+			if cleanupErr := backupServer.Remove(partial); cleanupErr != nil && !errors.Is(cleanupErr, os.ErrNotExist) {
 				p.Log(logging.Error, "Error removing incomplete backup %s: %s", partial, cleanupErr)
 			}
 			p.Log(logging.Error, "Error creating backup: %s", err)
@@ -873,9 +909,12 @@ func (p *Server) DeleteBackup(fileName string) error {
 	if p.activeBackup == fileName {
 		return errors.New("backup is still in progress")
 	}
-	backupFile := filepath.Join(p.Id(), strings.TrimPrefix(filepath.Clean(fileName), "/"))
-
-	err := files.BackupFS.Remove(backupFile)
+	backupServer, err := p.openBackupServer()
+	if err != nil {
+		return err
+	}
+	defer utils.Close(backupServer)
+	err = backupServer.Remove(fileName)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -889,7 +928,12 @@ func (p *Server) BackupState(fileName string) (string, error) {
 	if p.activeBackup == fileName && fileName != "" {
 		return "pending", nil
 	}
-	info, err := p.backupServer.Stat(fileName)
+	backupServer, err := p.openBackupServer()
+	if err != nil {
+		return "", err
+	}
+	defer utils.Close(backupServer)
+	info, err := backupServer.Stat(fileName)
 	if errors.Is(err, os.ErrNotExist) {
 		return "failed", nil
 	}
@@ -909,7 +953,17 @@ func (p *Server) StartRestore(fileName string) error {
 		return err
 	}
 
-	info, err := p.backupServer.Stat(fileName)
+	backupServer, err := p.openBackupServer()
+	if err != nil {
+		return err
+	}
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			utils.Close(backupServer)
+		}
+	}()
+	info, err := backupServer.Stat(fileName)
 	if err != nil {
 		return err
 	}
@@ -930,7 +984,9 @@ func (p *Server) StartRestore(fileName string) error {
 
 	p.RunningEnvironment.DisplayToConsole(true, "Restoring server")
 
+	handedOff = true
 	go func(source string) {
+		defer utils.Close(backupServer)
 		var restoreErr error
 		defer func() {
 			p.maintenanceMu.Lock()
@@ -951,9 +1007,9 @@ func (p *Server) StartRestore(fileName string) error {
 				p.RunningEnvironment.DisplayToConsole(true, "Restore complete")
 			}
 		}()
-		restoreErr = p.ValidateBackup(source)
+		restoreErr = validateBackup(backupServer, source)
 		if restoreErr == nil {
-			restoreErr = p.restoreBackupAtomically(source)
+			restoreErr = p.restoreBackupAtomically(backupServer, source)
 		}
 	}(fileName)
 
@@ -967,7 +1023,16 @@ func (p *Server) RestoreStatus() (string, string) {
 }
 
 func (p *Server) ValidateBackup(fileName string) error {
-	file, err := p.backupServer.Open(fileName)
+	backupServer, err := p.openBackupServer()
+	if err != nil {
+		return err
+	}
+	defer utils.Close(backupServer)
+	return validateBackup(backupServer, fileName)
+}
+
+func validateBackup(backupServer files.FileServer, fileName string) error {
+	file, err := backupServer.Open(fileName)
 	if err != nil {
 		return err
 	}
@@ -977,7 +1042,12 @@ func (p *Server) ValidateBackup(fileName string) error {
 }
 
 func (p *Server) GetBackup(fileName string) (*FileData, error) {
-	info, err := p.backupServer.Stat(fileName)
+	backupServer, err := p.openBackupServer()
+	if err != nil {
+		return nil, err
+	}
+	defer utils.Close(backupServer)
+	info, err := backupServer.Stat(fileName)
 	if err != nil {
 		return nil, err
 	}
@@ -985,7 +1055,12 @@ func (p *Server) GetBackup(fileName string) (*FileData, error) {
 }
 
 func (p *Server) GetBackupFile(fileName string) (*FileData, error) {
-	file, err := p.backupServer.Open(fileName)
+	backupServer, err := p.openBackupServer()
+	if err != nil {
+		return nil, err
+	}
+	defer utils.Close(backupServer)
+	file, err := backupServer.Open(fileName)
 	if err != nil {
 		return nil, err
 	}

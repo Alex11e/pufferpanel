@@ -4,6 +4,7 @@
 .git/**
 *.syso
 **/node_modules/**
+/data/
 
 .gitignore
 LICENSE

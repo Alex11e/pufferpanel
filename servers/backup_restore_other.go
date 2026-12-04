@@ -2,8 +2,12 @@
 
 package servers
 
-import "errors"
+import (
+	"errors"
 
-func (p *Server) restoreBackupAtomically(string) error {
+	"github.com/pufferpanel/pufferpanel/v3/files"
+)
+
+func (p *Server) restoreBackupAtomically(files.FileServer, string) error {
 	return errors.New("safe backup restore requires Linux")
 }
