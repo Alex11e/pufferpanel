@@ -1,5 +1,5 @@
 <script>
-import { ref, onMounted, onUnmounted, provide, nextTick } from 'vue'
+import { ref, onMounted, onBeforeUnmount, provide, nextTick, useId } from 'vue'
 import Icon from './Icon.vue'
 
 export default {
@@ -17,7 +17,9 @@ export default {
 
     const tabs = ref([])
     const activeKey = ref('')
+    const idPrefix = useId()
     provide('activeKey', activeKey)
+    provide('tabIdPrefix', idPrefix)
 
     function setActive(key) {
       activeKey.value = key
@@ -31,6 +33,7 @@ export default {
     }
 
     function onResizeOrScroll() {
+      if (!tabButtons.value) return
       if (tabButtons.value.scrollWidth > tabButtons.value.offsetWidth) {
         needsLeftScroller.value = tabButtons.value.scrollLeft > 5
         const leftMax = tabButtons.value.scrollWidth - tabButtons.value.offsetWidth
@@ -41,14 +44,28 @@ export default {
     function scroll(dir) {
       const dist = (tabButtons.value.offsetWidth / 2)
       tabButtons.value.scrollTo({
-        behavior: 'smooth',
+        behavior: document.documentElement.dataset.motion === 'off' ? 'auto' : 'smooth',
         left: tabButtons.value.scrollLeft + (dir === 'right' ? dist : dist * -1)
       })
+    }
+
+    function onTabKeydown(event, index) {
+      const direction = document.documentElement.dir === 'rtl' ? -1 : 1
+      let next
+      if (event.key === 'ArrowRight') next = (index + direction + tabs.value.length) % tabs.value.length
+      else if (event.key === 'ArrowLeft') next = (index - direction + tabs.value.length) % tabs.value.length
+      else if (event.key === 'Home') next = 0
+      else if (event.key === 'End') next = tabs.value.length - 1
+      else return
+      event.preventDefault()
+      setActive(tabs.value[next].key)
+      nextTick(() => tabButtons.value?.querySelectorAll('[role="tab"]')[next]?.focus())
     }
 
     onMounted(() => {
       window.addEventListener('resize', onResizeOrScroll)
       nextTick(() => {
+        if (!tabButtons.value) return
         tabButtons.value.addEventListener('scroll', onResizeOrScroll)
         onResizeOrScroll()
       })
@@ -57,8 +74,10 @@ export default {
         .default()
         .filter(e => e && e.props && e.props.title)
         .map(e => {
+          const key = e.props.id || e.props.title.toLowerCase().replace(/ /g, '-')
           return {
-            key: e.props.id || e.props.title.toLowerCase().replace(/ /g, '-'),
+            key,
+            panelId: e.props.id || `${idPrefix}-panel-${key}`,
             title: e.props.title,
             icon: e.props.icon,
             hotkey: e.props.hotkey
@@ -75,12 +94,12 @@ export default {
       }
     })
 
-    onUnmounted(() => {
+    onBeforeUnmount(() => {
       window.removeEventListener('resize', onResizeOrScroll)
-      tabButtons.value.removeEventListener('scroll', onResizeOrScroll)
+      tabButtons.value?.removeEventListener('scroll', onResizeOrScroll)
     })
 
-    return { tabButtons, needsLeftScroller, needsRightScroller, tabs, activeKey, setActive, scroll }
+    return { tabButtons, needsLeftScroller, needsRightScroller, tabs, activeKey, idPrefix, setActive, scroll, onTabKeydown }
   }
 }
 </script>
@@ -89,17 +108,25 @@ export default {
   <div class="tabs">
     <div v-if="needsLeftScroller" class="scroll-left" @click="scroll('left')" />
     <div v-if="needsRightScroller" class="scroll-right" @click="scroll('right')" />
-    <div ref="tabButtons" class="tab-buttons">
-      <div
-        v-for="tab in tabs"
+    <div ref="tabButtons" class="tab-buttons" role="tablist">
+      <button
+        v-for="(tab, index) in tabs"
+        :id="`${idPrefix}-tab-${tab.key}`"
         :key="tab.key"
         v-hotkey="tab.hotkey"
+        type="button"
+        role="tab"
+        :aria-selected="tab.key === activeKey"
+        :aria-controls="tab.panelId"
+        :tabindex="tab.key === activeKey ? 0 : -1"
         :class="['tab-button', tab.key === activeKey ? 'active' : 'inactive', tab.icon ? 'has-icon' : '']"
         @click="setActive(tab.key)"
+        @hotkey="setActive(tab.key)"
+        @keydown="onTabKeydown($event, index)"
       >
         <icon v-if="tab.icon" :name="tab.icon" />
         <span class="title" v-text="tab.title" />
-      </div>
+      </button>
     </div>
     <slot />
   </div>

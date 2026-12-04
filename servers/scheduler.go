@@ -179,6 +179,21 @@ func _executeTask(serverId string, id string) {
 	p := GetFromCache(serverId)
 	var err error
 
+	p.maintenanceMu.Lock()
+	if p.vpsResizing.Load() {
+		p.maintenanceMu.Unlock()
+		p.Log(logging.Error, "Task %s cannot run during VPS disk expansion", id)
+		p.RunningEnvironment.DisplayToConsole(true, "Task %s cannot run during VPS disk expansion\n", id)
+		return
+	}
+	p.runningTasks++
+	p.maintenanceMu.Unlock()
+	defer func() {
+		p.maintenanceMu.Lock()
+		p.runningTasks--
+		p.maintenanceMu.Unlock()
+	}()
+
 	task := p.Scheduler.Tasks[id]
 
 	ops := task.Operations

@@ -233,7 +233,7 @@
   max-width: 1560px;
   margin-right: auto;
   margin-left: auto;
-  animation: panel-enter 220ms ease-out both;
+  animation: panel-enter calc(220ms * var(--motion)) ease-out both;
 }
 
 #root .main > .login {
@@ -579,7 +579,6 @@
   border: 1px solid var(--shell-border);
   border-radius: 18px;
   box-shadow: 0 30px 80px rgb(0 0 0 / 35%);
-  animation: dialog-pop calc(220ms * var(--motion)) cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
 
 #root .main .list-item,
@@ -755,11 +754,6 @@
   display: none;
 }
 
-@keyframes dialog-pop {
-  from { opacity: 0; transform: translateY(14px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
 @keyframes panel-enter {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
@@ -828,11 +822,5 @@
 
   #root .metric {
     padding: 13px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #root .main > :not(.panel-announcement) {
-    animation: none;
   }
 }

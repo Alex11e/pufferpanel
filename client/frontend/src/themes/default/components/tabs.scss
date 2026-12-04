@@ -115,6 +115,9 @@
 
   .tab-button {
     @include clickable;
+    font-family: inherit;
+    background: transparent;
+    border: 0;
     flex-basis: 0;
     flex-grow: 1;
     color: var(--text);

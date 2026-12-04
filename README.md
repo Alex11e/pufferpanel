@@ -266,6 +266,20 @@ its own node; other devices on the LAN can connect. Guest firewall rules and
 router policies still apply. Use the guest console or router's DHCP lease
 list to find its address.
 
+### Expanding a HyperVM disk
+
+The VPS overview can expand the existing QCOW2 disk by entering its new total
+size in GiB. It cannot shrink disks or expand disks with backing files or
+external data files. A running VPS is shut down using ACPI and restarted after
+the operation. If shutdown does not complete within two minutes, the disk is
+not changed; the guest may still finish shutting down later.
+
+The guest's partition and filesystem do not automatically grow. Expand them
+inside the guest using tools appropriate to its operating system, after backing
+up important data. The Linux node must have `qemu-img` installed (for example
+the `qemu-utils` package on Debian/Ubuntu). The panel Docker image includes it.
+Each remote node needs it too.
+
 ---
 
 ## Community & Support

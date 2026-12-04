@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gofrs/uuid/v5"
@@ -38,12 +39,15 @@ type Server struct {
 	waitForConsole     sync.Locker
 	fileServer         files.FileServer
 	backupServer       files.FileServer
-	backingUp          bool
-	restoring          bool
+	backingUp          atomic.Bool
+	restoring          atomic.Bool
 	keepAlive          *time.Ticker
 	keepAliveChan      chan bool
 	isUnsafeRunning    *sync.Mutex
-	skipAutoRestart    bool
+	skipAutoRestart    atomic.Bool
+	maintenanceMu      sync.Mutex
+	vpsResizing        atomic.Bool
+	runningTasks       int
 }
 
 var queue *list.List
@@ -185,13 +189,21 @@ func CreateProgram() *Server {
 // Start Starts the program.
 // This includes starting the environment if it is not running.
 func (p *Server) Start() (err error) {
-	if err = p.IsIdle(); err != nil {
+	return p.start(false)
+}
+
+func (p *Server) start(resizing bool) (err error) {
+	p.maintenanceMu.Lock()
+	if err = p.isIdle(resizing); err != nil {
+		p.maintenanceMu.Unlock()
 		return
 	}
 
 	if !p.isUnsafeRunning.TryLock() {
+		p.maintenanceMu.Unlock()
 		return pufferpanel.ErrServerRunning
 	}
+	p.maintenanceMu.Unlock()
 
 	defer func() {
 		if err != nil {
@@ -424,12 +436,19 @@ func (p *Server) Destroy() (err error) {
 }
 
 func (p *Server) Install() error {
+	p.maintenanceMu.Lock()
 	if err := p.IsIdle(); err != nil {
+		p.maintenanceMu.Unlock()
 		return err
 	}
 
 	p.GetEnvironment().SetInstalling(true)
-	defer p.GetEnvironment().SetInstalling(false)
+	p.maintenanceMu.Unlock()
+	defer func() {
+		p.maintenanceMu.Lock()
+		p.GetEnvironment().SetInstalling(false)
+		p.maintenanceMu.Unlock()
+	}()
 
 	p.Log(logging.Info, "Installing server %s", p.Id())
 	r, err := p.IsRunning()
@@ -529,6 +548,15 @@ func (p *Server) Save() (err error) {
 }
 
 func (p *Server) EditData(data map[string]interface{}, asAdmin bool) (err error) {
+	p.maintenanceMu.Lock()
+	defer p.maintenanceMu.Unlock()
+	if p.vpsResizing.Load() {
+		return pufferpanel.ErrServerRunning
+	}
+	return p.editData(data, asAdmin)
+}
+
+func (p *Server) editData(data map[string]interface{}, asAdmin bool) (err error) {
 	for k, v := range data {
 		var elem pufferpanel.Variable
 
@@ -549,7 +577,13 @@ func (p *Server) EditData(data map[string]interface{}, asAdmin bool) (err error)
 }
 
 func (p *Server) GetData() map[string]pufferpanel.Variable {
-	return p.Variables
+	p.maintenanceMu.Lock()
+	defer p.maintenanceMu.Unlock()
+	result := make(map[string]pufferpanel.Variable, len(p.Variables))
+	for key, value := range p.Variables {
+		result[key] = value
+	}
+	return result
 }
 
 func (p *Server) GetNetwork() string {
@@ -579,7 +613,7 @@ func (p *Server) afterExit(exitCode int) {
 		p.CrashCounter = 0
 	}
 
-	if !p.skipAutoRestart {
+	if !p.skipAutoRestart.Load() {
 		p.notifyExit(exitCode, graceful)
 	}
 
@@ -602,13 +636,12 @@ func (p *Server) afterExit(exitCode int) {
 		}
 	}
 
+	skipAutoRestart := p.skipAutoRestart.Swap(false)
 	p.isUnsafeRunning.Unlock()
 
-	if p.skipAutoRestart {
-		p.skipAutoRestart = false
-	} else if graceful && p.Execution.AutoRestartFromGraceful {
+	if !skipAutoRestart && graceful && p.Execution.AutoRestartFromGraceful {
 		StartViaService(p)
-	} else if !graceful && p.Execution.AutoRestartFromCrash && p.CrashCounter < config.CrashLimit.Value() {
+	} else if !skipAutoRestart && !graceful && p.Execution.AutoRestartFromCrash && p.CrashCounter < config.CrashLimit.Value() {
 		p.CrashCounter++
 		StartViaService(p)
 	}
@@ -679,15 +712,19 @@ func (p *Server) Extract(source, destination string) error {
 }
 
 func (p *Server) StartBackup() (string, error) {
+	p.maintenanceMu.Lock()
+	defer p.maintenanceMu.Unlock()
 	if err := p.IsIdle(); err != nil {
 		return "", err
 	}
 
-	p.backingUp = true
+	p.backingUp.Store(true)
 	c := make(chan bool)
 	go func(d chan bool) {
 		r := <-d
-		p.backingUp = false
+		p.maintenanceMu.Lock()
+		p.backingUp.Store(false)
+		p.maintenanceMu.Unlock()
 		if r {
 			p.RunningEnvironment.DisplayToConsole(true, "Backup complete")
 		} else {
@@ -730,6 +767,8 @@ func (p *Server) DeleteBackup(fileName string) error {
 }
 
 func (p *Server) StartRestore(fileName string) error {
+	p.maintenanceMu.Lock()
+	defer p.maintenanceMu.Unlock()
 	if err := p.IsIdle(); err != nil {
 		return err
 	}
@@ -742,11 +781,13 @@ func (p *Server) StartRestore(fileName string) error {
 		return errors.New("backup is not a regular file")
 	}
 
-	p.restoring = true
+	p.restoring.Store(true)
 	c := make(chan bool)
 	go func(d chan bool) {
 		r := <-d
-		p.restoring = false
+		p.maintenanceMu.Lock()
+		p.restoring.Store(false)
+		p.maintenanceMu.Unlock()
 		if r {
 			p.RunningEnvironment.DisplayToConsole(true, "Restore complete")
 		} else {
@@ -916,14 +957,21 @@ func (p *Server) SetFileServer(fs files.FileServer) {
 }
 
 func (p *Server) IsBackingUp() bool {
-	return p.backingUp
+	return p.backingUp.Load()
 }
 
 func (p *Server) IsRestoring() bool {
-	return p.restoring
+	return p.restoring.Load()
 }
 
 func (p *Server) IsIdle() error {
+	return p.isIdle(false)
+}
+
+func (p *Server) isIdle(resizing bool) error {
+	if !resizing && p.vpsResizing.Load() {
+		return pufferpanel.ErrServerRunning
+	}
 	if p.IsRestoring() || p.IsBackingUp() {
 		return pufferpanel.ErrBackupInProgress
 	}
@@ -944,7 +992,7 @@ func (p *Server) IsIdle() error {
 }
 
 func (p *Server) SkipAutoRestart() {
-	p.skipAutoRestart = true
+	p.skipAutoRestart.Store(true)
 }
 
 func (p *Server) GetRootDirectory() string {

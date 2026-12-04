@@ -100,6 +100,11 @@ export class ServerApi {
     return await this.action(id, 'install', wait)
   }
 
+  async resizeVpsDisk(id, sizeGiB) {
+    const res = await this._api.post(`/api/servers/${id}/vps/disk`, { sizeGiB })
+    return res.data
+  }
+
   async reload(id) {
     await this._api.post(`/api/servers/${id}/reload`)
     return true
@@ -597,6 +602,10 @@ class Server {
 
   async install() {
     return await this._api.server.install(this.id)
+  }
+
+  async resizeVpsDisk(sizeGiB) {
+    return await this._api.server.resizeVpsDisk(this.id, sizeGiB)
   }
 
   async reload() {

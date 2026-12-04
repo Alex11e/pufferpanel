@@ -27,7 +27,7 @@
   position: fixed;
   top: 64px;
   width: 256px;
-  transition: width 0.1s ease-in-out;
+  transition: width calc(var(--motion) * 180ms) ease-in-out, transform calc(var(--motion) * 180ms) ease-in-out;
   height: calc(var(--inner-height) - env(safe-area-inset-bottom) - 64px);
   display: flex;
   flex-direction: column;
@@ -47,7 +47,7 @@
   .sidebar.mini {
     width: 52px;
     .list-item-content {
-      transition: opacity 0.1s ease-in-out;
+      transition: opacity calc(var(--motion) * 180ms) ease-in-out;
       opacity: 0;
     }
   }
@@ -71,7 +71,7 @@
 .main {
   @include row;
   & {
-    transition: padding 0.1s ease-in-out;
+    transition: padding calc(var(--motion) * 180ms) ease-in-out;
     padding-top: 64px;
     padding-bottom: 1em;
   }
@@ -113,7 +113,7 @@
     background-color: var(--text-disabled);
     content: '';
     opacity: 0;
-    transition: opacity 0.2s ease-in-out;
+    transition: opacity calc(var(--motion) * 180ms) ease-in-out;
   }
 
   .sidebar.open ~ .main::before {

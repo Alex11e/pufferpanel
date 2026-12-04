@@ -1,5 +1,9 @@
 const toast = {
   show(type, message, cb, btnText) {
+    const motionDelay = () => {
+      const mode = document.documentElement.dataset.motion
+      return mode === 'off' ? 0 : mode === 'fast' ? 60 : 200
+    }
     const el = document.createElement('div')
     el.textContent = message
     el.classList.add('toast', 'in', type)
@@ -15,9 +19,9 @@ const toast = {
       el.classList.remove('in')
       setTimeout(() => {
         el.classList.add('out')
-        setTimeout(() => el.remove(), 200)
+        setTimeout(() => el.remove(), motionDelay())
       }, 5000)
-    }, 200)
+    }, motionDelay())
   },
   error(message, cb, btnText) {
     toast.show('error', message, cb, btnText)

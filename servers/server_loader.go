@@ -272,6 +272,11 @@ func Reload(id string) (err error) {
 		err = errors.New("server does not exist")
 		return
 	}
+	program.maintenanceMu.Lock()
+	defer program.maintenanceMu.Unlock()
+	if program.vpsResizing.Load() {
+		return errors.New("cannot reload while VPS disk expansion is in progress")
+	}
 
 	logging.Info.Printf("Reloading server %s", program.Id())
 	newVersion, err := Load(id)

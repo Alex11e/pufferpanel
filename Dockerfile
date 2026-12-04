@@ -58,7 +58,7 @@ RUN xx-verify /pufferpanel/pufferpanel
 
 FROM alpine
 
-RUN apk add --no-cache iproute2
+RUN apk add --no-cache iproute2 qemu-img
 
 EXPOSE 8080 5657
 RUN mkdir -p /etc/pufferpanel && \

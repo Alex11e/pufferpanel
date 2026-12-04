@@ -8,11 +8,12 @@ const props = defineProps({
 })
 
 const activeKey = inject('activeKey')
+const idPrefix = inject('tabIdPrefix')
 const key = props.id || props.title.toLowerCase().replace(/ /g, '-')
 </script>
 
 <template>
-  <div :id="id" :class="['tab', key === activeKey ? 'active' : 'inactive']">
+  <div :id="id || `${idPrefix}-panel-${key}`" role="tabpanel" :aria-labelledby="`${idPrefix}-tab-${key}`" :class="['tab', key === activeKey ? 'active' : 'inactive']">
     <slot />
   </div>
 </template>

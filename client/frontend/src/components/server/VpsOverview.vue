@@ -16,6 +16,8 @@ const refreshing = ref(false)
 const statusError = ref('')
 const dataError = ref('')
 const actionError = ref('')
+const diskSize = ref('')
+const diskMessage = ref('')
 let timer = null
 
 function errorMessage(error) {
@@ -52,6 +54,32 @@ async function power(action) {
 function confirmKill() {
   events.emit('confirm', 'Kényszerített leállítás? A vendég rendszer nem áll le rendesen.', {
     text: 'Kill', icon: 'stop', color: 'error', action: () => power('kill')
+  })
+}
+
+function confirmResize() {
+  const size = Number(diskSize.value)
+  if (!Number.isSafeInteger(size) || size < 1 || size > 65536) {
+    actionError.value = 'Adj meg egy 1 és 65536 közötti egész számot GiB-ban.'
+    return
+  }
+  events.emit('confirm', `A lemez teljes új mérete ${size} GiB lesz. A futó VPS leáll, majd újraindul. A vendégrendszer partícióját külön kell bővíteni. Folytatod?`, {
+    text: 'Lemez bővítése', icon: 'save', color: 'primary', action: async () => {
+      busy.value = true
+      actionError.value = ''
+      diskMessage.value = ''
+      try {
+        await props.server.resizeVpsDisk(size)
+        if (vars.value?.disk_size) vars.value.disk_size.value = size
+        diskMessage.value = `A virtuális lemez teljes mérete ${size} GiB. A partíciót és fájlrendszert a VPS-ben külön bővítsd.`
+        await refresh()
+      } catch (error) {
+        actionError.value = errorMessage(error)
+        await refresh()
+      } finally {
+        busy.value = false
+      }
+    }
   })
 }
 
@@ -127,10 +155,19 @@ onUnmounted(() => clearInterval(timer))
       <h3>Konfiguráció</h3>
       <ul>
         <li>Memória: {{ value('ram', '-') }} MB</li>
-        <li>Lemez: {{ value('disk_file', '-') }} ({{ value('disk_size', '-') }} GB létrehozáskor)</li>
+        <li>Lemez: {{ value('disk_file', '-') }} (beállított méret: {{ value('disk_size', '-') }} GiB)</li>
         <li>Boot ISO: {{ value('iso_file', 'nincs') }}</li>
         <li>UEFI: {{ value('use_uefi') === true || value('use_uefi') === 'true' ? 'igen' : 'nem' }} · KVM: {{ value('use_kvm') === true || value('use_kvm') === 'true' ? 'igen' : 'nem' }}</li>
       </ul>
+      <div v-if="server.hasScope('server.data.edit') && server.hasScope('server.start') && server.hasScope('server.stop')">
+        <h3>Lemez bővítése</h3>
+        <p class="hint">A teljes új méretet add meg, ne a hozzáadandó mennyiséget. Csak QCOW2 lemez növelhető; a vendégrendszer partícióját és fájlrendszerét külön kell bővíteni.</p>
+        <p class="hint">Ha a kapcsolat megszakad, újrapróbálás előtt ellenőrizd a VPS állapotát és a lemez méretét.</p>
+        <label for="vps-disk-size">Új teljes méret (GiB)</label>
+        <input id="vps-disk-size" v-model="diskSize" type="number" min="1" max="65536" step="1" :disabled="busy">
+        <btn color="primary" :disabled="busy" @click="confirmResize">{{ busy ? 'Folyamatban…' : 'Lemez bővítése' }}</btn>
+        <p v-if="diskMessage" role="status">{{ diskMessage }}</p>
+      </div>
       <p class="hint">ISO-t a Fájlok fülön tölthetsz fel, majd a Beállítások fülön add meg a nevét.</p>
     </section>
   </div>

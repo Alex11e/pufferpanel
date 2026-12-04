@@ -12,13 +12,15 @@ defineEmits(['update:modelValue', 'close'])
 </script>
 
 <template>
-  <div v-if="modelValue" class="overlay-backdrop">
-    <div class="overlay">
-      <div v-if="title" class="overlay-header">
-        <h1 class="title" v-text="title" />
-        <btn v-if="closable" v-hotkey="'Escape'" variant="icon" @click="$emit('update:modelValue', false); $emit('close')"><icon name="close" /></btn>
+  <transition name="overlay-motion">
+    <div v-if="modelValue" class="overlay-backdrop">
+      <div class="overlay">
+        <div v-if="title" class="overlay-header">
+          <h1 class="title" v-text="title" />
+          <btn v-if="closable" v-hotkey="'Escape'" variant="icon" @click="$emit('update:modelValue', false); $emit('close')"><icon name="close" /></btn>
+        </div>
+        <slot />
       </div>
-      <slot />
     </div>
-  </div>
+  </transition>
 </template>

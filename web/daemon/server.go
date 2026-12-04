@@ -79,6 +79,9 @@ func RegisterServerRoutes(e *gin.RouterGroup) {
 		l.POST("/:serverId/install", middleware.ResolveServerNode, installServer)
 		l.OPTIONS("/:serverId/install", response.CreateOptions("POST"))
 
+		l.POST("/:serverId/vps/disk", middleware.ResolveServerNode, resizeVpsDisk)
+		l.OPTIONS("/:serverId/vps/disk", response.CreateOptions("POST"))
+
 		l.GET("/:serverId/file/*filename", middleware.ResolveServerNode, getFile)
 		l.PUT("/:serverId/file/*filename", middleware.ResolveServerNode, putFile)
 		l.DELETE("/:serverId/file/*filename", middleware.ResolveServerNode, deleteFile)
@@ -130,6 +133,20 @@ func RegisterServerRoutes(e *gin.RouterGroup) {
 
 func getServerFromGin(c *gin.Context) *servers.Server {
 	return c.MustGet("program").(*servers.Server)
+}
+
+func resizeVpsDisk(c *gin.Context) {
+	var request struct {
+		SizeGiB uint64 `json:"sizeGiB" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&request); response.HandleError(c, err, http.StatusBadRequest) {
+		return
+	}
+	size, err := getServerFromGin(c).ResizeVpsDisk(request.SizeGiB)
+	if response.HandleError(c, err, http.StatusBadRequest) {
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"sizeBytes": size})
 }
 
 // @Summary Start server
@@ -573,6 +590,8 @@ func getServerData(c *gin.Context) {
 
 func isPublicHostingInfoVariable(serverType, name string) bool {
 	switch serverType {
+	case "hypervm":
+		return name == "disk_size"
 	case "webhosting":
 		return name == "ip" || name == "port" || name == "php_version"
 	case "dbhosting":
