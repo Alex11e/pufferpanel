@@ -103,6 +103,21 @@
   "SortStatus": "Status",
   "SortExpiry": "Expiration",
   "services": {
+    "webhosting": {
+      "title": "Web hosting",
+      "hint": "PHP and Apache hosting with a file manager and SFTP.",
+      "empty": "No web hosting services yet."
+    },
+    "dbhosting": {
+      "title": "Databases",
+      "hint": "MariaDB and PostgreSQL database servers.",
+      "empty": "No databases yet."
+    },
+    "discordbot": {
+      "title": "Discord bot",
+      "hint": "Discord bots with Node.js or Python runtimes.",
+      "empty": "No Discord bots yet."
+    },
     "create": "New service",
     "search": "Search {title} or node",
     "running": "running",

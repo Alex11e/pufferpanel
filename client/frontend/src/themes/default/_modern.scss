@@ -468,13 +468,6 @@
   box-shadow: var(--shell-shadow-hover), 0 0 0 1px var(--shell-glow);
 }
 
-#root h1 {
-  background: linear-gradient(90deg, var(--shell-ink) 40%, color-mix(in srgb, var(--primary) 70%, var(--shell-ink)));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
 #root .button:not(.icon),
 #root .button.icon {
   border-radius: 10px;

@@ -65,6 +65,12 @@
     }
   },
   "NoResults": "Nincs találat",
+  "navigation": {
+    "Dashboard": "Kezdőlap",
+    "AdminDashboard": "Admin központ",
+    "SocialLoginAdmin": "Külső bejelentkezések",
+    "SupportTickets": "Támogatás"
+  },
   "Yes": "Igen",
   "No": "Nem"
 }

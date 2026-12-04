@@ -103,6 +103,21 @@
   "SortStatus": "Állapot szerint",
   "SortExpiry": "Lejárat szerint",
   "services": {
+    "webhosting": {
+      "title": "Webtárhely",
+      "hint": "PHP + Apache tárhelyek saját fájlkezelővel és SFTP-vel.",
+      "empty": "Még nincs webtárhely."
+    },
+    "dbhosting": {
+      "title": "Adatbázisok",
+      "hint": "MariaDB és PostgreSQL adatbázis-szerverek.",
+      "empty": "Még nincs adatbázis."
+    },
+    "discordbot": {
+      "title": "Discord bot",
+      "hint": "Discord botok Node.js vagy Python futtatókörnyezettel.",
+      "empty": "Még nincs Discord bot."
+    },
     "create": "Új szolgáltatás",
     "search": "{title} vagy node keresése",
     "running": "fut",

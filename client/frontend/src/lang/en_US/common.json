@@ -1,4 +1,10 @@
 {
+  "navigation": {
+    "Dashboard": "Dashboard",
+    "AdminDashboard": "Admin dashboard",
+    "SocialLoginAdmin": "External logins",
+    "SupportTickets": "Support"
+  },
   "Name": "Name",
   "Language": "Language",
   "Online": "Online",
