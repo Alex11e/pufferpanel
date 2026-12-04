@@ -130,3 +130,27 @@ func TestBackupStorageUnavailable(t *testing.T) {
 		t.Fatal("expected restore to report unavailable storage")
 	}
 }
+
+func TestBackupMaintenanceBlocksTasksAndDeletion(t *testing.T) {
+	server := testBackupServer(t)
+	previous := allServers
+	allServers = append(allServers, server)
+	t.Cleanup(func() { allServers = previous })
+
+	server.backingUp.Store(true)
+	_executeTask(server.Id(), "task")
+	server.backingUp.Store(false)
+
+	server.restoring.Store(true)
+	_executeTask(server.Id(), "task")
+	if err := server.DeleteBackup("backup.tar.gz"); err == nil {
+		t.Fatal("backup deletion should be blocked during restore")
+	}
+	server.restoring.Store(false)
+
+	server.runningTasks = 1
+	if err := server.StartRestore("backup.tar.gz"); err == nil || !strings.Contains(err.Error(), "task") {
+		t.Fatalf("restore should be blocked by running task, got %v", err)
+	}
+	server.runningTasks = 0
+}

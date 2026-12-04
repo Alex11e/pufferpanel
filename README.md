@@ -293,7 +293,8 @@ disk space for both copies and a filesystem supporting `RENAME_EXCHANGE`.
 Archives containing symbolic links or other unsupported file types are
 rejected rather than silently restored incompletely. Close active file
 transfers and SFTP sessions before starting a backup or restore; file access
-is unavailable while either operation runs.
+is unavailable while either operation runs. Scheduled server tasks cannot run
+during these operations, and a restore cannot start while a task is running.
 
 Automatic backups are enabled by default for newly created VPSes. Existing
 VPSes retain their current setting and can enable them on the Backups tab;

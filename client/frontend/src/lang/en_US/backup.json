@@ -34,4 +34,5 @@
     ,"AutomaticVpsHint":"A running VPS is shut down via ACPI for the automatic backup and restarted afterward. The backup fails if shutdown times out."
     ,"BackupPending":"Backup and validation in progress…"
     ,"BackupFailed":"The backup failed or its file is missing."
+    ,"Refresh":"Refresh backups"
 }

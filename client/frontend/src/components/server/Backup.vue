@@ -19,6 +19,7 @@ const backups = ref(null)
 const backupName = ref("")
 const backupRunning = ref(false)
 const loading = ref(false)
+const refreshing = ref(false)
 const backupError = ref('')
 const serverStatus = ref('unknown')
 const automaticEnabled = ref(false)
@@ -112,6 +113,15 @@ async function loadBackups() {
     backupError.value = ''
   } catch (failure) {
     backupError.value = errorMessage(failure)
+  }
+}
+
+async function refreshBackups() {
+  refreshing.value = true
+  try {
+    await Promise.all([loadBackups(), loadServerStatus(), refreshRestore()])
+  } finally {
+    refreshing.value = false
   }
 }
 
@@ -291,6 +301,10 @@ const intl = new Intl.DateTimeFormat(
       <div class="title">
         <h3 v-text="t('backup.BackupsHeader')" />
       </div>
+      <btn :disabled="refreshing" @click="refreshBackups">
+        <icon v-if="refreshing" name="loading" spin />
+        {{ t('backup.Refresh') }}
+      </btn>
     </div>
     <div class="backup-list">
       <loader v-if="isLoading()" />
@@ -325,7 +339,7 @@ const intl = new Intl.DateTimeFormat(
           tabindex="-1"
           variant="icon"
           :tooltip="t('backup.Delete')"
-          :disabled="isBackingUp() || backup.status === 'pending'"
+          :disabled="isBackingUp() || restoreRunning || backup.status === 'pending'"
           @click.stop="promptDelete(backup)"
         >
           <icon name="remove" />

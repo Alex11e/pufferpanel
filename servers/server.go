@@ -909,6 +909,9 @@ func (p *Server) DeleteBackup(fileName string) error {
 	if p.activeBackup == fileName {
 		return errors.New("backup is still in progress")
 	}
+	if p.restoring.Load() {
+		return errors.New("cannot delete backups during restore")
+	}
 	backupServer, err := p.openBackupServer()
 	if err != nil {
 		return err
@@ -949,6 +952,9 @@ func (p *Server) BackupState(fileName string) (string, error) {
 func (p *Server) StartRestore(fileName string) error {
 	p.maintenanceMu.Lock()
 	defer p.maintenanceMu.Unlock()
+	if p.runningTasks > 0 {
+		return errors.New("cannot restore while a server task is running")
+	}
 	if err := p.IsIdle(); err != nil {
 		return err
 	}
