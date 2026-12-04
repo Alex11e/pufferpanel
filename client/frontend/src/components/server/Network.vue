@@ -13,8 +13,6 @@ const allocations = ref([])
 const primaryPort = ref(String(props.server.port || ''))
 const primaryPortValue = ref(Number(props.server.port || 0))
 const requestedPort = ref('')
-const guestPort = ref('')
-const protocols = ref('tcp,udp')
 const loading = ref(true)
 const busy = ref(false)
 const error = ref('')
@@ -28,8 +26,8 @@ const canSavePrimaryPort = computed(() => {
 })
 const canAllocatePort = computed(() => {
   if (busy.value || loading.value) return false
-  const port = Number(isVps.value ? guestPort.value : requestedPort.value)
-  return isVps.value ? Number.isInteger(port) && port >= 1 && port <= 65535 : !requestedPort.value || Number.isInteger(port) && port >= 1 && port <= 65535
+  const port = Number(requestedPort.value)
+  return !requestedPort.value || Number.isInteger(port) && port >= 1 && port <= 65535
 })
 
 onMounted(refresh)
@@ -66,13 +64,10 @@ async function allocatePort() {
   busy.value = true
   error.value = ''
   try {
-    const request = isVps.value
-      ? { targetPort: Number(guestPort.value), protocols: protocols.value }
-      : { port: requestedPort.value ? Number(requestedPort.value) : 0 }
+    const request = { port: requestedPort.value ? Number(requestedPort.value) : 0 }
     const allocation = await api.server.allocatePort(props.server.id, request)
     allocations.value = [...allocations.value, allocation].sort((a, b) => a.port - b.port)
     requestedPort.value = ''
-    guestPort.value = ''
     toast.success(t('servers.PortAllocated', { port: allocation.port }))
   } catch (cause) {
     error.value = cause?.msg || cause?.message || t('servers.PortAllocationFailed')
@@ -111,18 +106,15 @@ async function releasePort(allocation) {
       </div>
     </div>
     <p v-if="canEditPorts" class="hint" v-text="t('servers.PrimaryPortRestartHint')" />
+    <p v-if="isVps" class="hint" v-text="t('servers.VpsLanHint')" />
 
     <div class="allocation-heading">
       <h3 v-text="t('servers.AllocatedPorts')" />
     </div>
-    <div v-if="canEditPorts" class="allocation-form">
-      <template v-if="isVps">
-        <label>{{ t('servers.GuestPort') }}<input v-model="guestPort" type="number" min="1" max="65535"></label>
-        <label>{{ t('servers.Protocol') }}<select v-model="protocols"><option value="tcp,udp">TCP + UDP</option><option value="tcp">TCP</option><option value="udp">UDP</option></select></label>
-      </template>
-      <label v-else>{{ t('servers.PortNumber') }}<input v-model="requestedPort" type="number" :min="server.node?.portRangeStart || 1" :max="server.node?.portRangeEnd || 65535"></label>
+    <div v-if="canEditPorts && !isVps" class="allocation-form">
+      <label>{{ t('servers.PortNumber') }}<input v-model="requestedPort" type="number" :min="server.node?.portRangeStart || 1" :max="server.node?.portRangeEnd || 65535"></label>
       <btn color="primary" :disabled="!canAllocatePort" @click="allocatePort">
-        <icon :name="busy ? 'loading' : 'plus'" :spin="busy" /> {{ t(isVps ? 'servers.AddForward' : 'servers.AllocatePort') }}
+        <icon :name="busy ? 'loading' : 'plus'" :spin="busy" /> {{ t('servers.AllocatePort') }}
       </btn>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -134,6 +126,7 @@ async function releasePort(allocation) {
           {{ allocation.protocols.toUpperCase() }}
           <template v-if="allocation.targetPort"> · {{ t('servers.GuestPort') }} {{ allocation.targetPort }}</template>
           <template v-if="allocation.purpose"> · {{ t('servers.PortPurpose', { purpose: allocation.purpose }) }}</template>
+          <template v-if="isVps && allocation.purpose === 'forward'"> · {{ t('servers.VpsForwardInactive') }}</template>
         </span>
         <btn v-if="canEditPorts && allocation.port !== primaryPortValue && !(isVps && allocation.purpose === 'vnc')" variant="icon" :tooltip="t('nodes.ReleasePort')" :disabled="busy" @click="releasePort(allocation)">
           <icon name="remove" />

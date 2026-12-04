@@ -4,6 +4,7 @@ services:
     restart: unless-stopped
     network_mode: host
     environment:
+      PUFFER_DAEMON_VPS_LANINTERFACE: ${VPS_LAN_INTERFACE:-}
       PUFFER_PANEL_ENABLE: "false"
       PUFFER_PLATFORM: docker
       PUFFER_DOCKER_DISALLOWHOST: "true"

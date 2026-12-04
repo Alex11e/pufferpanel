@@ -20,13 +20,6 @@ const uefi = ref(true)
 const kvm = ref(false)
 const vncPassword = ref('')
 const iso = ref('netboot.xyz.iso')
-const portForwards = ref([
-  { id: 'ssh', guestPort: 22, protocol: 'tcp,udp', label: 'SSH' },
-  { id: 'http', guestPort: 80, protocol: 'tcp,udp', label: 'HTTP' },
-  { id: 'https', guestPort: 443, protocol: 'tcp,udp', label: 'HTTPS' },
-  { id: 'minecraft', guestPort: 25565, protocol: 'tcp,udp', label: 'Minecraft' }
-])
-let customForwardId = 0
 const creating = ref(false)
 const error = ref('')
 const loadError = ref('')
@@ -36,22 +29,11 @@ const canSubmit = computed(() =>
   nodes.value.some(node => node.value === nodeId.value) &&
   Number.isInteger(Number(ram.value)) && Number(ram.value) >= 256 &&
   Number.isInteger(Number(disk.value)) && Number(disk.value) >= 1 &&
-  portForwards.value.every(forward => Number.isInteger(Number(forward.guestPort)) && Number(forward.guestPort) >= 1 && Number(forward.guestPort) <= 65535) &&
-  new Set(portForwards.value.map(forward => Number(forward.guestPort))).size === portForwards.value.length &&
   /^[\x20-\x7e]{1,8}$/.test(vncPassword.value)
 )
 
 function errorMessage(error) {
   return error?.msg || error?.message || 'Ismeretlen hiba történt.'
-}
-
-function addPortForward() {
-  customForwardId += 1
-  portForwards.value.push({ id: `custom-${customForwardId}`, guestPort: '', protocol: 'tcp,udp', label: '' })
-}
-
-function removePortForward(id) {
-  portForwards.value = portForwards.value.filter(forward => forward.id !== id)
 }
 
 async function loadSetup() {
@@ -103,7 +85,7 @@ async function create() {
       environment,
       users: [self.username],
       data,
-      portForwards: portForwards.value.map(forward => ({ guestPort: Number(forward.guestPort), protocol: forward.protocol }))
+      portForwards: []
     }
     const id = await api.server.create(request)
     toast.success('A VPS létrejött.')
@@ -137,14 +119,8 @@ async function create() {
       <label>Lemez (GB)<input v-model.number="disk" type="number" min="1" step="1" required></label>
       <label>Boot ISO<input v-model="iso" placeholder="üres = lemezről indul"></label>
       <label>VNC jelszó (max. 8 karakter)<input v-model="vncPassword" type="password" maxlength="8" autocomplete="new-password" required></label>
-      <h2>Porttovábbítás</h2>
-      <p class="hint">A portok alapértelmezésben TCP+UDP protokollal nyílnak. A panel automatikusan szabad külső portot foglal a node-on; protokollonként külön is választhatsz.</p>
-      <div v-for="forward in portForwards" :key="forward.id" class="forward-row">
-        <label>{{ forward.label || 'Egyedi szolgáltatás' }} vendég portja<input v-model.number="forward.guestPort" type="number" min="1" max="65535" required></label>
-        <label>Protokoll<select v-model="forward.protocol"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="tcp,udp">TCP + UDP</option></select></label>
-        <btn variant="icon" :title="`${forward.label || 'Egyedi port'} eltávolítása`" @click="removePortForward(forward.id)"><icon name="remove" /></btn>
-      </div>
-      <btn type="button" @click="addPortForward"><icon name="plus" /> Vendég port hozzáadása</btn>
+      <h2>Hálózat</h2>
+      <p class="hint">A VPS a node Ethernet-hálózatához csatlakozik. Állítsd a vendég operációs rendszer hálózatát DHCP-re: a router saját helyi IP-címet ad neki.</p>
       <p class="hint">A noVNC és a VNC portját a rendszer külön foglalja, ezek is látszani fognak a VPS adatlapján.</p>
       <label class="check"><input v-model="uefi" type="checkbox"> UEFI indítás</label>
       <label class="check"><input v-model="kvm" type="checkbox"> KVM gyorsítás (a node-nak elérhetővé kell tennie a /dev/kvm eszközt)</label>
@@ -161,9 +137,7 @@ h1 { display: flex; align-items: center; gap: 10px; }
 form { display: flex; flex-direction: column; gap: 14px; }
 label { display: flex; flex-direction: column; gap: 4px; color: var(--color-text-secondary); }
 label.check { flex-direction: row; align-items: center; gap: 8px; }
-.forward-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; align-items: end; gap: 10px; }
 input:not([type="checkbox"]), select { padding: 9px; border: 1px solid var(--color-background); border-radius: 5px; background: var(--color-background-secondary); color: var(--color-text); }
 .error { color: var(--color-error); }
 .hint { color: var(--color-text-secondary); }
-@media (max-width: 560px) { .forward-row { grid-template-columns: 1fr 1fr; } .forward-row :deep(button) { justify-self: end; grid-column: 2; } }
 </style>

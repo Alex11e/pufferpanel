@@ -1,5 +1,7 @@
 {
   "Servers": "Szerverek",
+  "VpsLanHint": "A VPS a routertől kap helyi IP-címet. A vendég szolgáltatások ezen a címen érhetők el; a korábbi porttovábbítások nem működnek. A VNC a node címét használja.",
+  "VpsForwardInactive": "régi, nem működő porttovábbítás; felszabadítható",
   "Activity": "Aktivitás",
   "NoActivity": "Még nincs rögzített aktivitás.",
   "ActivityLoadFailed": "Az aktivitás nem tölthető be. Ellenőrizd a kapcsolatot, majd próbáld újra.",

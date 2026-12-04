@@ -58,6 +58,8 @@ RUN xx-verify /pufferpanel/pufferpanel
 
 FROM alpine
 
+RUN apk add --no-cache iproute2
+
 EXPOSE 8080 5657
 RUN mkdir -p /etc/pufferpanel && \
     mkdir -p /var/lib/pufferpanel /var/lib/pufferpanel/backups /var/lib/pufferpanel/servers /var/lib/pufferpanel/binaries /var/lib/pufferpanel/cache && \

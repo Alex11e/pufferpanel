@@ -354,11 +354,8 @@ func allocateServerPort(c *gin.Context) {
 	var allocation *models.Allocation
 	var err error
 	if server.Type == vpsType {
-		if request.TargetPort == 0 {
-			response.HandleError(c, errors.New("a VPS guest port is required"), http.StatusBadRequest)
-			return
-		}
-		allocation, err = allocationService.AllocateForward(&server.Node, server.Identifier, request.TargetPort, request.Protocols)
+		response.HandleError(c, errors.New("VPS services use the guest LAN address; port forwarding is unavailable"), http.StatusBadRequest)
+		return
 	} else if request.TargetPort != 0 {
 		response.HandleError(c, errors.New("guest port forwarding is only supported for VPS servers"), http.StatusBadRequest)
 		return
@@ -376,9 +373,6 @@ func allocateServerPort(c *gin.Context) {
 		return
 	}
 	if response.HandleError(c, err, http.StatusInternalServerError) {
-		return
-	}
-	if server.Type == vpsType && !syncVpsPortForwards(c, server, db, nil) {
 		return
 	}
 	c.JSON(http.StatusCreated, allocation)
@@ -404,11 +398,6 @@ func releaseServerPort(c *gin.Context) {
 	if server.Type == vpsType && allocation.Purpose == "vnc" {
 		c.JSON(http.StatusConflict, gin.H{"error": "the VNC port is managed by the VPS"})
 		return
-	}
-	if server.Type == vpsType && allocation.Purpose == "forward" {
-		if !syncVpsPortForwards(c, server, db, &allocation) {
-			return
-		}
 	}
 	if err = (&services.Allocation{DB: db}).Delete(server.Node.ID, uint(allocationID)); response.HandleError(c, err, http.StatusInternalServerError) {
 		return
@@ -463,18 +452,6 @@ func updateServerPrimaryPort(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"port": allocation.Port})
-}
-
-func syncVpsPortForwards(c *gin.Context, server *models.Server, db *gorm.DB, excluded *models.Allocation) bool {
-	var allocations []models.Allocation
-	query := db.Where("node_id = ? AND server_identifier = ? AND purpose = ?", server.Node.ID, server.Identifier, "forward")
-	if excluded != nil {
-		query = query.Where("id <> ?", excluded.ID)
-	}
-	if err := query.Order("port").Find(&allocations).Error; response.HandleError(c, err, http.StatusInternalServerError) {
-		return false
-	}
-	return updateServerRuntimeData(c, server, db, map[string]interface{}{"forward_ports": qemuPortForwardArgs(allocations)})
 }
 
 func updateServerRuntimeData(c *gin.Context, server *models.Server, db *gorm.DB, values map[string]interface{}) bool {
@@ -567,11 +544,8 @@ func createServer(c *gin.Context) {
 		postBody.Users = []string{requestUser.Username}
 	}
 	if postBody.Type.Type == vpsType {
-		if postBody.PortForwards == nil {
-			postBody.PortForwards = defaultVpsPortForwards()
-		}
-		postBody.PortForwards, err = normalizeVpsPortForwards(postBody.PortForwards)
-		if response.HandleError(c, err, http.StatusBadRequest) {
+		if len(postBody.PortForwards) > 0 {
+			response.HandleError(c, errors.New("VPS services use the guest LAN address; port forwarding is unavailable"), http.StatusBadRequest)
 			return
 		}
 	} else if len(postBody.PortForwards) > 0 {
@@ -705,22 +679,9 @@ func createServer(c *gin.Context) {
 		vncDisplay.Value = int(allocation.Port) - 5900
 		postBody.Variables["vnc_display"] = vncDisplay
 
-		forwardAllocations := make([]models.Allocation, 0, len(postBody.PortForwards))
-		allocationService := &services.Allocation{DB: db}
-		for _, forward := range postBody.PortForwards {
-			forwardAllocation, forwardErr := allocationService.AllocateForward(node, server.Identifier, forward.GuestPort, forward.Protocol)
-			if forwardErr == services.ErrNoPortAvailable {
-				c.JSON(http.StatusConflict, gin.H{"error": gin.H{"msg": "no free node port is available for a VPS port forward"}})
-				return
-			}
-			if response.HandleError(c, forwardErr, http.StatusInternalServerError) {
-				return
-			}
-			forwardAllocations = append(forwardAllocations, *forwardAllocation)
-		}
 		forwardPorts := postBody.Variables["forward_ports"]
 		forwardPorts.Type = pufferpanel.Type{Type: "string"}
-		forwardPorts.Value = qemuPortForwardArgs(forwardAllocations)
+		forwardPorts.Value = ""
 		postBody.Variables["forward_ports"] = forwardPorts
 	}
 

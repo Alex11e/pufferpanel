@@ -1,5 +1,7 @@
 {
   "Servers": "Servers",
+  "VpsLanHint": "The VPS obtains a LAN address from the router. Guest services use that address; previous port forwards no longer work. VNC uses the node address.",
+  "VpsForwardInactive": "old inactive port forward; can be released",
   "Activity": "Activity",
   "NoActivity": "No recorded activity yet.",
   "ActivityLoadFailed": "Activity could not be loaded. Check the connection and try again.",

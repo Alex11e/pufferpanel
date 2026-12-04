@@ -204,8 +204,22 @@ func (p *Server) Start() (err error) {
 	p.Log(logging.Info, "Starting server %s", p.Id())
 	p.RunningEnvironment.DisplayToConsole(true, "Starting server\n")
 
+	preExecution := p.Execution.PreExecution
+	if p.Type.Type == "hypervm" {
+		if p.RunningEnvironment.Type != "docker" {
+			return fmt.Errorf("HyperVM LAN networking requires the Docker environment")
+		}
+		command, ok := p.Execution.Command.(string)
+		if !ok || command != "bash start.sh" {
+			return fmt.Errorf("unsupported HyperVM command; cannot safely configure LAN networking")
+		}
+		preExecution, err = vpsLANExecution(preExecution)
+		if err != nil {
+			return err
+		}
+	}
 	var process OperationProcess
-	process, err = GenerateProcess(p.Execution.PreExecution, p.RunningEnvironment, p.DataToMap(), p.Execution.EnvironmentVariables)
+	process, err = GenerateProcess(preExecution, p.RunningEnvironment, p.DataToMap(), p.Execution.EnvironmentVariables)
 	if err != nil {
 		p.Log(logging.Error, "Error generating pre-execution steps: %s", err)
 		p.RunningEnvironment.DisplayToConsole(true, "Error running pre execute\n")

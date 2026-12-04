@@ -240,7 +240,31 @@ PUFFER_CONTABO_API_PASSWORD=<your_api_password>
 * **Firewall Rules:** Manage firewall configurations. *(Note: Firewall protection may require a paid Contabo add-on; a confirmation prompt will appear before requesting).*
 * **Browser SSH:** Requires adding host keys and key files on the Compose host, mounted into the panel config directory (default paths inside container: `/etc/pufferpanel/contabo_ssh_key` and `/etc/pufferpanel/contabo_known_hosts`). Use an unencrypted private key whose matching public key is installed on the VPS. Host keys must strictly match the instance IPs.
 
-> **Note on Local VMs:** The `/vps` page continues to support the local QEMU virtual machine workflow with VNC boot and ISO selection across your nodes.
+### Local VPS networking
+
+HyperVM VPSes use a separate macvtap interface on the Linux node's wired
+Ethernet interface. Configure the guest operating system to use DHCP; the
+router must allow multiple MAC addresses and have available DHCP leases.
+The guest receives a LAN address, not necessarily a separate public IP.
+
+The normal Docker panel update rebuilds the required helper image. Without
+additional configuration, the node selects the default IPv4 route's active
+wired Ethernet interface, or the only active wired Ethernet interface if the
+default route uses Wi-Fi. If there are multiple possible wired interfaces,
+set `VPS_LAN_INTERFACE` (for example `enp1s0f0`) in the Compose environment.
+The node needs a local Linux Docker daemon, the
+`pufferpanel-custom:latest` image, macvtap kernel support and udev-created
+`/dev/tap*` devices. Each node needs the same setup. Existing built-in HyperVM
+instances switch on their next restart; custom startup scripts are rejected
+rather than rewritten.
+
+The existing node-address guest port forwards no longer work; connect to the
+guest's DHCP address and guest port instead. Old forward allocations remain
+visible and can be released. The browser console and VNC still use the node
+address. Linux macvtap normally prevents direct traffic between a guest and
+its own node; other devices on the LAN can connect. Guest firewall rules and
+router policies still apply. Use the guest console or router's DHCP lease
+list to find its address.
 
 ---
 

@@ -10,6 +10,7 @@ services:
     container_name: pufferpanel
     restart: unless-stopped
     environment:
+      PUFFER_DAEMON_VPS_LANINTERFACE: ${VPS_LAN_INTERFACE:-}
       PUFFER_CONTABO_CLIENT_ID: ${PUFFER_CONTABO_CLIENT_ID:-}
       PUFFER_CONTABO_CLIENT_SECRET: ${PUFFER_CONTABO_CLIENT_SECRET:-}
       PUFFER_CONTABO_API_USER: ${PUFFER_CONTABO_API_USER:-}

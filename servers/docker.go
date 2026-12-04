@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +46,8 @@ type Docker struct {
 	lastStatTime time.Time
 	//disableStdin        bool
 	disableSpecialStats bool
+	vpsNetworkID        string
+	vpsDevice           string
 }
 
 func CreateDockerEnvironment() pufferpanel.EnvironmentImpl {
@@ -76,14 +79,49 @@ func (d *Docker) ExecuteAsyncImpl(environment *pufferpanel.Environment, steps pu
 		return errors.New("docker container already exists")
 	}
 
+	if environment.Server.Get().Type.Type == "hypervm" && !environment.IsInstalling() {
+		uid, gid := os.Getuid(), os.Getgid()
+		if d.Config.User != "" {
+			parts := strings.Split(d.Config.User, ":")
+			if len(parts) != 2 {
+				return errors.New("HyperVM requires a numeric Docker user and group")
+			}
+			var uidErr, gidErr error
+			uid, uidErr = strconv.Atoi(parts[0])
+			gid, gidErr = strconv.Atoi(parts[1])
+			if uidErr != nil || gidErr != nil || uid < 0 || gid < 0 {
+				return errors.New("HyperVM requires a numeric Docker user and group")
+			}
+		}
+		_, mac, device, networkErr := createVpsNetwork(dockerClient, environment.Server.Id(), uid, gid)
+		if networkErr != nil {
+			return networkErr
+		}
+		d.vpsNetworkID = environment.Server.Id()
+		d.vpsDevice = device
+		if steps.Environment == nil {
+			steps.Environment = make(map[string]string)
+		}
+		steps.Environment["VPS_LAN_MAC"] = mac
+	}
+	cleanupNetwork := func() {
+		if d.vpsNetworkID != "" {
+			if cleanupErr := deleteVpsNetwork(dockerClient, d.vpsNetworkID); cleanupErr != nil {
+				environment.Log(logging.Error, "Failed to remove VPS LAN interface: %s", cleanupErr)
+			}
+			d.vpsNetworkID, d.vpsDevice = "", ""
+		}
+	}
 	err = d.createContainer(environment, steps, dockerClient, ctx)
 	if err != nil {
+		cleanupNetwork()
 		return err
 	}
 	removeContainer := func() {
 		if removeErr := dockerClient.ContainerRemove(ctx, environment.Server.Id(), container.RemoveOptions{Force: true}); removeErr != nil {
 			environment.Log(logging.Error, "Failed to remove incomplete container: %s", removeErr)
 		}
+		cleanupNetwork()
 	}
 
 	d.disableSpecialStats = steps.DisableStats
@@ -411,6 +449,11 @@ func (d *Docker) createContainer(environment *pufferpanel.Environment, data puff
 	}
 
 	baseConfig := d.HostConfig
+	if d.vpsDevice != "" {
+		baseConfig.Devices = append(append([]container.DeviceMapping(nil), baseConfig.Devices...), container.DeviceMapping{
+			PathOnHost: d.vpsDevice, PathInContainer: "/dev/vps-net", CgroupPermissions: "rw",
+		})
+	}
 
 	hostConfig := &baseConfig
 	hostConfig.AutoRemove = true
@@ -516,6 +559,12 @@ func (d *Docker) handleClose(environment *pufferpanel.Environment, client *clien
 
 	_ = environment.Console.Close()
 	d.disableSpecialStats = false
+	if d.vpsNetworkID != "" {
+		if err := deleteVpsNetwork(client, d.vpsNetworkID); err != nil {
+			environment.Log(logging.Error, "Failed to remove VPS LAN interface: %s", err)
+		}
+		d.vpsNetworkID, d.vpsDevice = "", ""
+	}
 
 	environment.Wait.Unlock()
 

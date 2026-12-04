@@ -70,6 +70,7 @@ func SocialLoginCallbackURL() string {
 var UpdateCommand = asString("panel.update.command", "")
 
 var DaemonEnabled = asBool("daemon.enable", true)
+var VpsLanInterface = asString("daemon.vps.lanInterface", "")
 var ConsoleBuffer = asInt("daemon.console.buffer", 50)
 var ConsoleForward = asBool("daemon.console.forward", false)
 var SftpHost = asString("daemon.sftp.host", "0.0.0.0:5657")
